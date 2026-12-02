@@ -350,6 +350,144 @@
     .fact dd{overflow-wrap:anywhere}
     .hero-actions .btn{flex:0 1 auto}
   }
+
+  /* ===== Subtle & premium motion ===== */
+  @keyframes heroIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes floaty{from{transform:translateY(0)}to{transform:translateY(-7px)}}
+  @keyframes softPulse{0%,100%{box-shadow:0 0 0 4px rgba(126,226,168,.18)}50%{box-shadow:0 0 0 7px rgba(126,226,168,.08)}}
+
+  .hero-top{animation:heroIn .8s cubic-bezier(.22,.61,.21,1) both}
+  .hero-copy h1{animation:heroIn .9s cubic-bezier(.22,.61,.21,1) .08s both}
+  .hero-role{animation:heroIn .9s cubic-bezier(.22,.61,.21,1) .18s both}
+  .hero .hero-actions{animation:heroIn .9s cubic-bezier(.22,.61,.21,1) .28s both}
+  .hero-meta{animation:heroIn .9s cubic-bezier(.22,.61,.21,1) .38s both}
+  .hero-portrait{animation:heroIn 1s cubic-bezier(.22,.61,.21,1) .22s both}
+  .hero-portrait-frame{animation:floaty 7s ease-in-out 1.2s infinite alternate;will-change:transform}
+  .stats .stat{animation:heroIn .8s cubic-bezier(.22,.61,.21,1) both}
+  .stats .stat:nth-child(1){animation-delay:.45s}
+  .stats .stat:nth-child(2){animation-delay:.58s}
+  .stats .stat:nth-child(3){animation-delay:.71s}
+  .dot,.hero-portrait-caption .pc-dot{animation:softPulse 2.6s ease-in-out infinite}
+
+  /* Scroll reveal — initial state is set by JS, so content is never hidden without it */
+  .reveal{opacity:0;transform:translateY(22px);transition:opacity .85s cubic-bezier(.22,.61,.21,1),transform .85s cubic-bezier(.22,.61,.21,1)}
+  .reveal.is-visible{opacity:1;transform:translateY(0)}
+
+  /* Gentle hover lift — cards, links & buttons */
+  .btn{transition:transform .25s cubic-bezier(.22,.61,.21,1),background .25s ease,box-shadow .25s ease,border-color .25s ease}
+  .btn:hover{transform:translateY(-2px)}
+  .btn-primary:hover{box-shadow:0 10px 24px rgba(216,200,181,.28)}
+  .btn-ghost:hover{box-shadow:0 8px 20px rgba(0,0,0,.18)}
+  .nav-links a{transition:background .25s ease,color .25s ease}
+  .fact-card,.skill-box,.edu,.wpm{transition:transform .35s cubic-bezier(.22,.61,.21,1),box-shadow .35s ease,border-color .35s ease}
+  .fact-card:hover,.skill-box:hover,.edu:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(23,22,36,.08);border-color:rgba(147,135,174,.45)}
+  .cert-card,.work-card,.soc-card,.live-card{transition:transform .35s cubic-bezier(.22,.61,.21,1),box-shadow .35s ease,border-color .35s ease}
+  .cert-card:hover,.soc-card:hover,.live-card:hover{transform:translateY(-4px);box-shadow:0 16px 34px rgba(23,22,36,.09)}
+  .work-card{overflow:hidden}
+  .work-card:hover{transform:translateY(-4px);box-shadow:0 18px 36px rgba(23,22,36,.12)}
+  .work-card img{transition:transform .7s cubic-bezier(.22,.61,.21,1)}
+  .work-card:hover img{transform:scale(1.03)}
+  .work-card.wide:hover img{transform:scale(1.015)}
+  .client{transition:transform .35s cubic-bezier(.22,.61,.21,1),background .35s ease,border-color .35s ease}
+  .client:hover{transform:translateY(-3px);background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.24)}
+  .svc-row{transition:background .3s ease}
+  .svc-row:hover{background:color-mix(in srgb, var(--lavender) 7%, transparent)}
+  .svc-row .svc-num{transition:transform .35s cubic-bezier(.22,.61,.21,1),color .35s ease}
+  .svc-row:hover .svc-num{transform:translateX(4px);color:var(--slate)}
+  .chip,.tag{transition:transform .25s ease,background .25s ease,border-color .25s ease}
+  .chip:hover,.tag:hover{transform:translateY(-1px);border-color:rgba(147,135,174,.5)}
+  .soc-link,.c-link{transition:transform .3s cubic-bezier(.22,.61,.21,1),background .3s ease,border-color .3s ease,box-shadow .3s ease}
+  .soc-link:hover{transform:translateX(3px)}
+  .c-link:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(0,0,0,.18)}
+  .cert-view .arr,.soc-link .arr,.c-link .arr{transition:transform .3s ease}
+  .soc-link:hover .arr,.c-link:hover .arr{transform:translate(2px,-2px)}
+  .marquee:hover .marquee-track{animation-play-state:paused}
+
+  @media (prefers-reduced-motion: reduce){
+    .hero-top,.hero-copy h1,.hero-role,.hero-actions,.hero-meta,.hero-portrait,.stats .stat{animation:none}
+    .hero-portrait-frame,.dot,.hero-portrait-caption .pc-dot{animation:none}
+    .reveal{opacity:1;transform:none;transition:none}
+    .btn:hover,.fact-card:hover,.skill-box:hover,.edu:hover,.cert-card:hover,.work-card:hover,.soc-card:hover,.live-card:hover,.client:hover,.c-link:hover,.soc-link:hover,.work-card:hover img,.work-card.wide:hover img{transform:none}
+  }
+
+  /* ===== Motion upgrade — layered depth, spotlight & drift (Kairoflow-grade polish, brand palette) ===== */
+  :root{--ease-out:cubic-bezier(.16,1,.3,1)}
+
+  /* Ambient drifting light inside the hero */
+  .hero-orbs{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  .orb{position:absolute;border-radius:50%;filter:blur(70px);will-change:transform}
+  .orb-a{width:540px;height:540px;top:-180px;right:-90px;background:radial-gradient(circle,rgba(147,135,174,.5),transparent 65%);animation:driftA 19s ease-in-out infinite alternate}
+  .orb-b{width:460px;height:460px;bottom:-220px;left:-120px;background:radial-gradient(circle,rgba(216,200,181,.32),transparent 65%);animation:driftB 24s ease-in-out infinite alternate}
+  .orb-c{width:280px;height:280px;top:38%;left:44%;background:radial-gradient(circle,rgba(166,155,191,.28),transparent 65%);animation:driftA 27s ease-in-out infinite alternate-reverse}
+  @keyframes driftA{from{transform:translate(0,0) scale(1)}to{transform:translate(-56px,42px) scale(1.09)}}
+  @keyframes driftB{from{transform:translate(0,0) scale(1.05)}to{transform:translate(64px,-38px) scale(.96)}}
+  /* Cursor light that follows the pointer across the hero */
+  .hero:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(560px circle at var(--hx,72%) var(--hy,18%),rgba(216,200,181,.09),transparent 65%);transition:opacity .4s ease}
+  .hero-in{z-index:1}
+
+  /* Headline: masked line-by-line rise */
+  .hero-copy h1{animation:none}
+  .h-line{display:block;overflow:hidden;padding-bottom:.13em;margin-bottom:-.13em}
+  .h-line-in{display:block;animation:lineUp 1.15s var(--ease-out) both}
+  .h-line:nth-child(2) .h-line-in{animation-delay:.14s}
+  @keyframes lineUp{from{transform:translateY(112%) rotate(1.2deg);opacity:.4}to{transform:translateY(0) rotate(0);opacity:1}}
+
+  /* Portrait: JS-driven float + gentle 3D tilt (transform handed to script) */
+  .hero-portrait{perspective:1200px}
+  .hero-portrait-frame{animation:none;will-change:transform;transform-style:preserve-3d}
+  .hero-portrait-caption{transform:translateZ(28px)}
+
+  /* Stats: champagne rule draws itself in */
+  .stats:before{content:"";position:absolute;top:-1px;left:0;height:1px;width:100%;background:linear-gradient(90deg,var(--champagne),rgba(216,200,181,0));transform-origin:left;animation:drawLine 1.4s var(--ease-out) .55s both}
+  @keyframes drawLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* Scroll reveal v2 — blur & settle, like the reference */
+  .reveal{transform:translateY(30px) scale(.985);filter:blur(7px);transition:opacity 1.05s var(--ease-out),transform 1.05s var(--ease-out),filter 1.05s var(--ease-out)}
+  .reveal.is-visible{transform:translateY(0) scale(1);filter:blur(0)}
+
+  /* Section headings: hairline grows once the heading lands */
+  .sec-head h2{position:relative;padding-bottom:16px}
+  .sec-head h2:after{content:"";position:absolute;left:1px;bottom:0;height:2px;width:64px;border-radius:2px;background:linear-gradient(90deg,var(--champagne-dark),var(--lavender));transform:scaleX(0);transform-origin:left;transition:transform 1.1s var(--ease-out) .25s}
+  .sec-head.inview h2:after{transform:scaleX(1)}
+
+  /* Spotlight cards — a soft light follows the cursor inside each card */
+  .fact-card,.skill-box,.edu,.cert-card,.work-card,.soc-card,.client,.live-card{position:relative}
+  .fact-card:after,.skill-box:after,.edu:after,.cert-card:after,.work-card:after,.soc-card:after,.client:after,.live-card:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .45s ease;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(147,135,174,.16),transparent 65%)}
+  .client:after,.live-card.featured:after{background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(216,200,181,.13),transparent 65%)}
+  .fact-card:hover:after,.skill-box:hover:after,.edu:hover:after,.cert-card:hover:after,.work-card:hover:after,.soc-card:hover:after,.client:hover:after,.live-card:hover:after{opacity:1}
+
+  /* Primary button: a sheen of light passes across on hover */
+  .btn-primary{position:relative;overflow:hidden;isolation:isolate}
+  .btn-primary:after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.5) 50%,transparent 58%);transform:translateX(-130%);transition:transform .85s var(--ease-out);pointer-events:none}
+  .btn-primary:hover:after{transform:translateX(130%)}
+
+  /* Marquee: softer edges, slower glide */
+  .marquee{-webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
+  .marquee-track{animation-duration:36s}
+
+  /* Work imagery: slower, deeper zoom */
+  .work-card img{transition:transform 1.2s var(--ease-out)}
+  .work-card:hover img{transform:scale(1.05)}
+  .work-card.wide:hover img{transform:scale(1.02)}
+
+  /* Nav settles with a shadow once the page moves */
+  .nav{transition:box-shadow .45s ease}
+  .nav.scrolled{box-shadow:0 14px 34px rgba(6,5,14,.35)}
+
+  /* Contact: one slow breath of light behind the closing section */
+  .contact{position:relative;overflow:hidden}
+  .contact:before{content:"";position:absolute;width:640px;height:640px;top:-320px;right:-160px;border-radius:50%;background:radial-gradient(circle,rgba(216,200,181,.17),transparent 65%);animation:driftB 26s ease-in-out infinite alternate;pointer-events:none}
+  .contact>.wrap{position:relative;z-index:1}
+
+  @media (prefers-reduced-motion: reduce){
+    .orb,.contact:before{animation:none}
+    .h-line-in{animation:none}
+    .stats:before{animation:none;transform:scaleX(1)}
+    .reveal{filter:none}
+    .sec-head h2:after{transition:none;transform:scaleX(1)}
+    .btn-primary:after{display:none}
+    .fact-card:after,.skill-box:after,.edu:after,.cert-card:after,.work-card:after,.soc-card:after,.client:after,.live-card:after{display:none}
+  }
 </style>
 </head>
 <body>
@@ -392,6 +530,7 @@
 
 <!-- HERO -->
 <div class="hero" id="top">
+  <div class="hero-orbs" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span></div>
   <div class="wrap hero-in">
     <div class="hero-top">
       <span class="pill"><span class="dot"></span> Available for new clients</span>
@@ -400,7 +539,7 @@
 
     <div class="hero-main">
       <div class="hero-copy">
-        <h1>MD Saifuddin<br>Chowdhury <em>Rimon</em></h1>
+        <h1><span class="h-line"><span class="h-line-in">MD Saifuddin</span></span><span class="h-line"><span class="h-line-in">Chowdhury <em>Rimon</em></span></span></h1>
         <p class="hero-role"><strong>International Sales &amp; Client Communication Executive.</strong> I turn first messages into long-term clients — and pair sharp sales with branding, design and digital marketing that actually closes.</p>
 
         <div class="hero-actions">
@@ -429,9 +568,9 @@
     </div>
 
     <div class="stats" aria-label="Key numbers">
-      <div class="stat"><b>1,500<span>+</span></b><span class="lbl">Clients handled</span></div>
-      <div class="stat"><b>300<span>+</span></b><span class="lbl">Clients converted</span></div>
-      <div class="stat"><b>2020<span>→</span></b><span class="lbl">In sales &amp; support since</span></div>
+      <div class="stat"><b data-count="1500" data-format="comma">1,500<span>+</span></b><span class="lbl">Clients handled</span></div>
+      <div class="stat"><b data-count="300" data-format="comma">300<span>+</span></b><span class="lbl">Clients converted</span></div>
+      <div class="stat"><b data-count="2020" data-format="plain">2020<span>→</span></b><span class="lbl">In sales &amp; support since</span></div>
     </div>
   </div>
 </div>
@@ -740,7 +879,7 @@
           <div><h3>GitHub</h3><p>Code &amp; projects</p></div>
         </div>
         <div class="soc-links">
-          <a class="soc-link" href="https://github.com/saifuddinchowdhurybbs-pixel" target="_blank" rel="noopener noreferrer" title="GitHub — @saifuddinchowdhurybbs-pixel"><span class="who"><span class="kind kind-one">Profile</span><span class="handle">@saifuddinchowdhurybbs-pixel</span></span><span class="arr">↗</span></a>
+          <a class="soc-link" href="https://github.com/s-c-rimon" target="_blank" rel="noopener noreferrer" title="GitHub — @s-c-rimon"><span class="who"><span class="kind kind-one">Profile</span><span class="handle">@s-c-rimon</span></span><span class="arr">↗</span></a>
         </div>
       </div>
 
@@ -807,6 +946,168 @@
       document.body.removeChild(ta);
     }
   });
+</script>
+<script>
+  (function(){
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* ---- Scroll reveal: subtle fade + rise, staggered within each group ---- */
+    var selector = '.sec-head, .about-copy, .fact-card, .svc-row, .job, .skill-box, .wpm, .cert-intro, .cert-card, .edu, .work-card, .work-dark, .soc-card, .contact .wrap > h2, .contact .wrap > p, .c-link, .contact .hero-actions';
+    var els = Array.prototype.slice.call(document.querySelectorAll(selector));
+    if (!reduce && 'IntersectionObserver' in window && els.length) {
+      // Stagger siblings that share a parent so grids/cards cascade gently
+      var seen = new Map();
+      els.forEach(function(el){
+        el.classList.add('reveal');
+        var key = el.parentNode;
+        var i = seen.get(key) || 0;
+        seen.set(key, i + 1);
+        el.style.transitionDelay = Math.min(i, 3) * 90 + 'ms';
+      });
+      var io = new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){
+          if (entry.isIntersecting) {
+            var target = entry.target;
+            target.classList.add('is-visible');
+            io.unobserve(target);
+            // Once the reveal finishes, hand transform/transition back to the hover rules
+            setTimeout(function(){
+              target.classList.remove('reveal', 'is-visible');
+              target.style.transitionDelay = '';
+            }, 1600);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' });
+      els.forEach(function(el){ io.observe(el); });
+    }
+
+    /* ---- Stats count-up when the hero stats scroll into view ---- */
+    var counters = Array.prototype.slice.call(document.querySelectorAll('.stat b[data-count]'));
+    if (!counters.length) return;
+    function finalText(el){
+      var target = parseInt(el.getAttribute('data-count'), 10) || 0;
+      var suffix = el.querySelector('span') ? el.querySelector('span').outerHTML : '';
+      var num = el.getAttribute('data-format') === 'comma' ? target.toLocaleString('en-US') : String(target);
+      return { html: num + suffix, target: target, suffix: suffix };
+    }
+    function runCount(el){
+      var info = finalText(el);
+      if (reduce) { el.innerHTML = info.html; return; }
+      var duration = 1500, start = null;
+      // Start the year stat near its value so it settles quickly and elegantly
+      var from = info.target >= 1000 && info.target < 2100 ? info.target - 24 : 0;
+      function frame(ts){
+        if (!start) start = ts;
+        var p = Math.min((ts - start) / duration, 1);
+        var eased = 1 - Math.pow(1 - p, 3);
+        var val = Math.round(from + (info.target - from) * eased);
+        var num = el.getAttribute('data-format') === 'comma' ? val.toLocaleString('en-US') : String(val);
+        el.innerHTML = num + info.suffix;
+        if (p < 1) requestAnimationFrame(frame); else el.innerHTML = info.html;
+      }
+      requestAnimationFrame(frame);
+    }
+    if (reduce || !('IntersectionObserver' in window)) {
+      counters.forEach(runCount);
+      return;
+    }
+    var statsEl = document.querySelector('.stats');
+    if (!statsEl) { counters.forEach(runCount); return; }
+    var so = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if (entry.isIntersecting) {
+          counters.forEach(runCount);
+          so.disconnect();
+        }
+      });
+    }, { threshold: 0.35 });
+    so.observe(statsEl);
+  })();
+</script>
+<script>
+  (function(){
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+
+    /* ---- Nav shadow once the page starts moving ---- */
+    var nav = document.querySelector('.nav');
+    if (nav) {
+      var onScrollNav = function(){ nav.classList.toggle('scrolled', window.scrollY > 24); };
+      window.addEventListener('scroll', onScrollNav, { passive: true });
+      onScrollNav();
+    }
+
+    /* ---- Section headings: grow the hairline when they arrive ---- */
+    var heads = document.querySelectorAll('.sec-head');
+    if ('IntersectionObserver' in window && heads.length) {
+      var ho = new IntersectionObserver(function(entries){
+        entries.forEach(function(e){
+          if (e.isIntersecting) { e.target.classList.add('inview'); ho.unobserve(e.target); }
+        });
+      }, { threshold: 0.4 });
+      heads.forEach(function(h){ ho.observe(h); });
+    } else {
+      heads.forEach(function(h){ h.classList.add('inview'); });
+    }
+
+    if (reduce) return;
+
+    /* ---- Spotlight: light follows the cursor inside each card ---- */
+    if (finePointer) {
+      var cards = document.querySelectorAll('.fact-card, .skill-box, .edu, .cert-card, .work-card, .soc-card, .client, .live-card');
+      cards.forEach(function(card){
+        card.addEventListener('pointermove', function(e){
+          var r = card.getBoundingClientRect();
+          card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+          card.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+        });
+      });
+    }
+
+    /* ---- Hero: cursor light, orb parallax, portrait float + tilt ---- */
+    var hero = document.querySelector('.hero');
+    var frame = document.querySelector('.hero-portrait-frame');
+    var orbs = document.querySelector('.hero-orbs');
+    if (!hero) return;
+
+    var hx = 72, hy = 18, thx = 72, thy = 18;
+    var tiltX = 0, tiltY = 0, tTiltX = 0, tTiltY = 0;
+    if (finePointer) {
+      hero.addEventListener('pointermove', function(e){
+        var r = hero.getBoundingClientRect();
+        thx = (e.clientX - r.left) / r.width * 100;
+        thy = (e.clientY - r.top) / r.height * 100;
+        if (frame) {
+          var fr = frame.getBoundingClientRect();
+          var px = (e.clientX - (fr.left + fr.width / 2)) / fr.width;
+          var py = (e.clientY - (fr.top + fr.height / 2)) / fr.height;
+          tTiltY = Math.max(-1, Math.min(1, px)) * 5;
+          tTiltX = Math.max(-1, Math.min(1, py)) * -5;
+        }
+      });
+      hero.addEventListener('pointerleave', function(){ tTiltX = 0; tTiltY = 0; });
+    }
+
+    var t0 = performance.now();
+    var running = true;
+    document.addEventListener('visibilitychange', function(){ running = !document.hidden; if (running) requestAnimationFrame(loop); });
+    function loop(now){
+      if (!running) return;
+      hx += (thx - hx) * 0.055;
+      hy += (thy - hy) * 0.055;
+      hero.style.setProperty('--hx', hx + '%');
+      hero.style.setProperty('--hy', hy + '%');
+      if (orbs) orbs.style.transform = 'translateY(' + (window.scrollY * 0.14) + 'px)';
+      if (frame) {
+        tiltX += (tTiltX - tiltX) * 0.06;
+        tiltY += (tTiltY - tiltY) * 0.06;
+        var floatY = Math.sin((now - t0) / 2600) * -6;
+        frame.style.transform = 'translateY(' + floatY.toFixed(2) + 'px) rotateX(' + tiltX.toFixed(2) + 'deg) rotateY(' + tiltY.toFixed(2) + 'deg)';
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
 </script>
 </body>
 </html>
