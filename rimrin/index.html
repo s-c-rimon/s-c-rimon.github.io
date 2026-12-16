@@ -96,6 +96,21 @@ input{font:inherit}
 .playerBox .placeholder .logoMark{width:72px;height:72px}
 .liveChip{position:absolute;top:10px;left:10px;z-index:3;font-size:11px;background:rgba(0,0,0,.55);
   color:var(--champ);padding:4px 10px;border-radius:99px}
+.syncPill{position:absolute;top:10px;left:50%;transform:translateX(-50%) translateY(-4px);z-index:5;
+  max-width:calc(100% - 24px);font-size:12.5px;font-weight:600;text-align:center;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;background:rgba(23,22,36,.78);color:var(--white);
+  border:1px solid rgba(216,200,181,.45);padding:6px 14px;border-radius:99px;
+  opacity:0;pointer-events:none;transition:opacity .3s ease,transform .3s ease}
+.syncPill.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.liveControls{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:center;gap:10px;
+  padding:22px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.72))}
+.liveControls button{background:rgba(23,22,36,.72);color:var(--champ);width:40px;height:40px;flex:none;
+  border-radius:50%;font-size:16px;display:flex;align-items:center;justify-content:center}
+.liveControls input[type=range]{flex:1;min-width:0;accent-color:var(--champ);height:28px;cursor:pointer}
+.liveControls input[type=range]:disabled{opacity:.4;cursor:default}
+.liveTime{font-size:12px;color:var(--white);white-space:nowrap;font-variant-numeric:tabular-nums}
+.playerBox:fullscreen{aspect-ratio:auto;width:100%;height:100%}
+.playerBox:fullscreen video{object-fit:contain}
 .statusRow{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#1e1a30;
   font-size:12.5px;color:var(--silver)}
 .statusRow b{color:var(--champ);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -210,6 +225,13 @@ input{font:inherit}
     <video id="video" playsinline controls></video>
     <video id="shareVideo" playsinline autoplay class="hidden"></video>
     <div class="liveChip hidden" id="liveChip"></div>
+    <div class="syncPill" id="syncPill" role="status" aria-live="polite"></div>
+    <div class="liveControls hidden" id="liveControls">
+      <button id="livePlayBtn" aria-label="Pause">⏸</button>
+      <input type="range" id="liveSeek" min="0" max="0" step="1" value="0" aria-label="Seek">
+      <span class="liveTime" id="liveTime">0:00 / --:--</span>
+      <button id="liveFsBtn" aria-label="Fullscreen">⛶</button>
+    </div>
     <div class="placeholder" id="placeholder">
       <svg class="logoMark" viewBox="0 0 100 100" aria-hidden="true"><use href="#rimrinLogo"/></svg>
       <div id="placeholderText">Pick a video file to watch together,<br>or wait for your partner to start one.</div>
@@ -267,11 +289,20 @@ input{font:inherit}
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
 "use strict";
-/* RimRin web — protocol-compatible with the Android app.
+/* RimRin web — protocol-compatible with the Android app (Perfect Sync).
    Data channel: LiveKit reliable, topic "rimrin", JSON RimMessage
    {kind,text,emoji,action,positionMs,playing,fileName,value,fromName,
-    version,sharing,sessionId,fileSize,offset,mime,streamKey} */
-const VERSION_CODE = 161, VERSION_NAME = "1.6.1";
+    version,sharing,sessionId,fileSize,offset,mime,streamKey,durationMs,
+    seq,actor,reason,intentPlaying,sentAtMs,startAtMs}
+   Host is sync authority: every host sync carries seq=++hostSeq (total
+   order, heartbeat included), actor (who caused it), reason (pause|
+   resume|seek|buffering|ready|ended|heartbeat|start|stop|net-slow),
+   intentPlaying (play intent, not transient buffering), sentAtMs and,
+   for aligned resume, startAtMs=sentAtMs+600. Receivers send
+   pause/play/seek-requests with actor+reason+sentAtMs; the host applies
+   and broadcasts the ack sync with the same actor/reason and a new seq.
+   Legacy action/playing fields are kept for old peers. */
+const VERSION_CODE = 170, VERSION_NAME = "1.7.0";
 const PART_SIZE = 1024 * 1024, INITIAL_BUFFER = 6 * 1024 * 1024, WORKERS = 4;
 const $ = (id) => document.getElementById(id);
 const BASE = "https://rimrin-token.saifuddin-chowdhury-bbs.workers.dev";
@@ -308,10 +339,21 @@ let pendingFile = null, liveTracks = [], liveObjectUrl = "";
 let livePositionMs = 0, liveDurationMs = 0, livePlaying = false;
 let activeSession = 0, cloudKey = "", cloudFileSize = 0, uploadedBytes = 0;
 let fileName = "", initialReady = false, playbackStarted = false;
-let partnerReady = false, readySent = false, partnerBuffering = false;
-let wasPlayingBeforeBuffer = false, voiceOn = false, sharing = false;
+let partnerReady = false, readySent = false;
+let voiceOn = false, sharing = false;
 let uploadCancel = null, heartbeatTimer = null, readyTimer = null;
-let suppressPlayerEvents = false;
+let suppressPlayerEvents = false, suppressToken = 0;
+/* Perfect Sync state */
+let hostSeq = 0, lastAppliedSeq = 0;
+let hostIntentPlaying = false, intentPlaying = false;
+let localBuffering = false, remoteBuffering = false, bufferingActor = "";
+let remoteBufferingActor = "";
+let endedState = false, netSlow = false, remoteTrackMuted = false;
+let lastActor = "", lastReason = "", bufferingBanner = false;
+let livePositionAtMs = 0, pendingOptimistic = null;
+let pendingResumeTimer = null, pendingStartAtMs = 0, scheduledPlayTimer = null;
+let pillTimer = null, pillTransientUntil = 0, scrubbing = false;
+let pendingResumeActor = "";
 const video = $("video"), shareVideo = $("shareVideo");
 
 function banner(text) {
@@ -336,6 +378,177 @@ function chip(text) {
   c.textContent = text;
   c.classList.remove("hidden");
 }
+function isHostRole() { return streamRole === "streamer" || streamRole === "live-host"; }
+function isReceiverRole() { return streamRole === "receiver" || streamRole === "live-receiver"; }
+function anyBuffering() { return localBuffering || remoteBuffering; }
+function setIntent(v) {
+  intentPlaying = !!v;
+  if (isHostRole()) hostIntentPlaying = intentPlaying;
+}
+function fmtTime(ms) {
+  const t = Math.max(0, Math.floor((ms || 0) / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+  const ss = String(sec).padStart(2, "0");
+  return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + ss : m + ":" + ss;
+}
+function actorLabel(actor) {
+  if (!actor) return partnerName || "Partner";
+  return actor === myName ? "You" : actor;
+}
+function showPill(text, persistent) {
+  const el = $("syncPill");
+  el.textContent = text;
+  el.classList.add("show");
+  if (pillTimer) { clearTimeout(pillTimer); pillTimer = null; }
+  pillTransientUntil = persistent ? 0 : Date.now() + 3000;
+  if (!persistent) {
+    pillTimer = setTimeout(() => { el.classList.remove("show"); pillTimer = null; }, 3000);
+  }
+}
+function clearPill() {
+  pillTransientUntil = 0;
+  if (pillTimer) { clearTimeout(pillTimer); pillTimer = null; }
+  $("syncPill").classList.remove("show");
+}
+function currentLivePositionMs() {
+  if (!intentPlaying || endedState || anyBuffering()) return livePositionMs;
+  const baseAt = livePositionAtMs || Date.now();
+  let pos = livePositionMs + Math.max(0, Date.now() - baseAt);
+  if (liveDurationMs > 0) pos = Math.min(pos, liveDurationMs);
+  return pos;
+}
+function freezeLivePosition() {
+  livePositionMs = currentLivePositionMs();
+  livePositionAtMs = Date.now();
+}
+function currentPositionMs() {
+  if (streamRole === "live-receiver") return Math.round(currentLivePositionMs());
+  return Math.round((video.currentTime || 0) * 1000);
+}
+function bufferingText(actor, positionMs) {
+  const at = " · " + fmtTime(positionMs != null ? positionMs : currentPositionMs());
+  return actor === myName
+    ? "⏸ You're buffering — paused for both" + at
+    : "⏸ " + actorLabel(actor) + " is buffering — paused for both" + at;
+}
+function refreshChip() {
+  if (streamRole === "none") { chip(null); return; }
+  chip(chipText());
+}
+/* Status row must never claim LIVE/synced while paused/buffering/ended. */
+function syncStatusRow() {
+  if (streamRole === "none" || !playbackStarted) return;
+  if (endedState) { status("Video ended", fileName); return; }
+  if (anyBuffering()) { status(bufferingText(bufferingActor), fileName); return; }
+  if (!intentPlaying) {
+    if (!lastReason) { status("Ready — starting together…", fileName); return; }
+    status("⏸ Paused by " + actorLabel(lastActor) + " · " +
+      fmtTime(currentPositionMs()), fileName);
+    return;
+  }
+  if (streamRole === "live-host") {
+    status("● LIVE — streaming to partner, quality adapts to net", fileName);
+  } else if (streamRole === "live-receiver") {
+    status(netSlow
+      ? "Partner net slow — video may freeze"
+      : "● LIVE from " + (partnerName || "partner") + " — quality adapts, no buffering",
+      fileName);
+  } else if (cloudFileSize > 0 && uploadedBytes < cloudFileSize) {
+    status("● Watching together — " +
+      (streamRole === "streamer" ? "uploading " : "host uploading ") +
+      Math.floor(uploadedBytes / cloudFileSize * 100) + "%", fileName);
+  } else {
+    status("● Watching together — synced", fileName);
+  }
+}
+/* One place that turns a sync reason into pill + chip + status row.
+   Paused/buffering/ended pills persist; resume/seek fade after 3s. */
+function announceSync(reason, actor, positionMs) {
+  if (actor && ["pause","resume","start","ended"].indexOf(reason) >= 0) {
+    lastActor = actor;
+  }
+  if (reason === "buffering") bufferingActor = localBuffering ? myName : (actor || bufferingActor);
+  lastReason = reason;
+  const pos = positionMs != null ? positionMs : currentPositionMs();
+  if (reason === "pause") {
+    showPill("⏸ Paused by " + actorLabel(actor) + " · " + fmtTime(pos), true);
+    if (bufferingBanner) { banner(null); bufferingBanner = false; }
+  } else if (reason === "resume" || reason === "start") {
+    showPill("▶ Resumed by " + actorLabel(actor), false);
+    if (bufferingBanner) { banner(null); bufferingBanner = false; }
+  } else if (reason === "ready") {
+    if (intentPlaying && !anyBuffering()) {
+      showPill("▶ Resumed by " + actorLabel(actor), false);
+      if (bufferingBanner) { banner(null); bufferingBanner = false; }
+    } else if (!intentPlaying) {
+      showPill("⏸ Paused by " + actorLabel(lastActor) + " · " + fmtTime(pos), true);
+    }
+  } else if (reason === "seek") {
+    showPill(actorLabel(actor) + " seeked to " + fmtTime(pos), false);
+  } else if (reason === "buffering") {
+    const text = bufferingText(actor, pos);
+    showPill(text, true);
+    banner(text);
+    bufferingBanner = true;
+  } else if (reason === "ended") {
+    showPill("Video ended · " + fmtTime(pos), true);
+    if (bufferingBanner) { banner(null); bufferingBanner = false; }
+  } else if (reason === "net-slow") {
+    showPill("Partner net slow — video may freeze", true);
+  } else if (reason === "heartbeat") {
+    if (Date.now() < pillTransientUntil) {
+      /* let resume/seek pills live their full 3s */
+    } else if (endedState) showPill("Video ended · " + fmtTime(pos), true);
+    else if (anyBuffering()) showPill(bufferingText(bufferingActor, pos), true);
+    else if (!intentPlaying && playbackStarted) {
+      showPill("⏸ Paused by " + actorLabel(lastActor) + " · " + fmtTime(pos), true);
+    } else if (netSlow) showPill("Partner net slow — video may freeze", true);
+    else if ($("syncPill").textContent.indexOf("Paused by") >= 0) clearPill();
+  }
+  refreshChip();
+  syncStatusRow();
+  updateLiveControls();
+}
+function suppressEvents(ms) {
+  suppressPlayerEvents = true;
+  const token = ++suppressToken;
+  setTimeout(() => {
+    if (token === suppressToken) suppressPlayerEvents = false;
+  }, ms || 160);
+}
+function playSuppressed() {
+  suppressEvents(220);
+  const p = video.play();
+  if (p && p.catch) p.catch(() => {
+    banner("Tap play on the video to start — browser blocked autoplay.");
+  });
+}
+function pauseSuppressed() {
+  suppressEvents(160);
+  video.pause();
+}
+function updateLiveControls() {
+  const box = $("liveControls");
+  if (streamRole !== "live-receiver") { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const btn = $("livePlayBtn");
+  btn.textContent = intentPlaying && !endedState ? "⏸" : "▶";
+  btn.setAttribute("aria-label", intentPlaying && !endedState ? "Pause" : "Play");
+  const slider = $("liveSeek");
+  const durSec = Math.floor(liveDurationMs / 1000);
+  slider.max = durSec;
+  slider.disabled = durSec <= 0;
+  const posMs = currentLivePositionMs();
+  if (!scrubbing) slider.value = Math.floor(posMs / 1000);
+  $("liveTime").textContent = fmtTime(posMs) + " / " +
+    (liveDurationMs > 0 ? fmtTime(liveDurationMs) : "--:--");
+}
+function startHeartbeat() {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(() => {
+    if (isHostRole()) sendSync("heartbeat", lastActor || myName);
+  }, 1000);
+}
 
 /* ---------- protocol ---------- */
 function send(msg) {
@@ -345,27 +558,57 @@ function send(msg) {
     playing: false, fileName: "", value: "", fromName: myName,
     version: VERSION_CODE, sharing: sharing, sessionId: 0,
     fileSize: 0, offset: 0, mime: "", streamKey: "", durationMs: 0,
+    seq: 0, actor: myName, reason: "", intentPlaying: intentPlaying,
+    sentAtMs: Date.now(), startAtMs: 0,
   }, msg);
   const data = new TextEncoder().encode(JSON.stringify(full));
   room.localParticipant.publishData(data, { reliable: true, topic: "rimrin" })
     .catch(() => {});
 }
-function sendSync(action) {
+const LEGACY_ACTION = { resume: "play", start: "play", ready: "play",
+  pause: "pause", seek: "seek", heartbeat: "heartbeat",
+  buffering: "buffering", ended: "ended", stop: "stop", "net-slow": "net-slow" };
+/* Host authority broadcast: seq is a total order across every sync,
+   heartbeat included. playing mirrors intentPlaying for old peers. */
+function sendSync(reason, actor, opts) {
+  opts = opts || {};
+  const sentAtMs = opts.sentAtMs || Date.now();
   send({
-    kind: "sync", action: action,
-    positionMs: Math.round((video.currentTime || 0) * 1000),
-    playing: !video.paused && !video.ended,
+    kind: "sync", action: LEGACY_ACTION[reason] || reason, reason: reason,
+    seq: ++hostSeq, actor: actor || myName,
+    intentPlaying: hostIntentPlaying, playing: hostIntentPlaying,
+    sentAtMs: sentAtMs,
+    startAtMs: opts.startAtMs != null ? opts.startAtMs : pendingStartAtMs,
+    positionMs: opts.positionMs != null ? opts.positionMs
+      : Math.round((video.currentTime || 0) * 1000),
     fileName: fileName, sessionId: activeSession, offset: uploadedBytes,
     value: streamRole.indexOf("live") === 0 ? "live" : "cloud",
     durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0,
   });
 }
+function sendRequest(action, reason, positionMs) {
+  send({
+    kind: "state", action: action, reason: reason, actor: myName,
+    sessionId: activeSession, sentAtMs: Date.now(),
+    positionMs: positionMs != null ? positionMs : currentPositionMs(),
+    intentPlaying: intentPlaying, playing: intentPlaying,
+  });
+}
+function sendState(action, reason, extra) {
+  send(Object.assign({
+    kind: "state", action: action, reason: reason, actor: myName,
+    sessionId: activeSession, sentAtMs: Date.now(),
+    positionMs: currentPositionMs(),
+    intentPlaying: intentPlaying, playing: intentPlaying,
+  }, extra || {}));
+}
 function sendLiveOffer() {
   send({
     kind: "live-offer", sessionId: activeSession, fileName: fileName,
-    sharing: true,
+    sharing: true, reason: "start", actor: myName, seq: ++hostSeq,
+    intentPlaying: hostIntentPlaying, playing: hostIntentPlaying,
+    sentAtMs: Date.now(), startAtMs: 0,
     positionMs: Math.round((video.currentTime || 0) * 1000),
-    playing: !video.paused && !video.ended,
     durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0,
   });
 }
@@ -376,6 +619,11 @@ function sendOffer() {
   send({
     kind: "file-offer", sessionId: activeSession, fileName: fileName,
     fileSize: cloudFileSize, streamKey: cloudKey, offset: uploadedBytes,
+    reason: "start", actor: myName, seq: ++hostSeq,
+    intentPlaying: hostIntentPlaying, playing: hostIntentPlaying,
+    sentAtMs: Date.now(), startAtMs: 0,
+    positionMs: Math.round((video.currentTime || 0) * 1000),
+    durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0,
   });
 }
 
@@ -516,12 +764,13 @@ function wireRoomEvents(LK) {
     // Partner joined after I started alone: re-offer so we start together.
     if (streamRole === "live-host" && sharing) {
       sendLiveOffer();
-      sendSync("heartbeat");
+      sendSync("heartbeat", lastActor || myName);
     }
     if (streamRole === "streamer" && initialReady && cloudKey) {
       partnerReady = false;
       playbackStarted = false;
-      video.pause();
+      setIntent(false);
+      pauseSuppressed();
       sendOffer();
     }
   });
@@ -533,6 +782,26 @@ function wireRoomEvents(LK) {
   room.on(E.Reconnecting, () => { $("connPill").textContent = "Reconnecting…"; });
   room.on(E.Reconnected, () => { $("connPill").textContent = "HD · Synced"; sendHello(false); });
   room.on(E.Disconnected, () => { $("connPill").textContent = "Disconnected"; });
+  /* Net-slow (live receiver): remote track muted or connection quality
+     poor/lost means the partner side is struggling — say so honestly. */
+  if (E.TrackMuted) room.on(E.TrackMuted, (publication, participant) => {
+    if (streamRole === "live-receiver" && participant !== room.localParticipant) {
+      remoteTrackMuted = true;
+      setNetSlow(true, true);
+    }
+  });
+  if (E.TrackUnmuted) room.on(E.TrackUnmuted, (publication, participant) => {
+    if (streamRole === "live-receiver" && participant !== room.localParticipant) {
+      remoteTrackMuted = false;
+      setNetSlow(false, true);
+    }
+  });
+  if (E.ConnectionQualityChanged) room.on(E.ConnectionQualityChanged, (quality, participant) => {
+    if (streamRole !== "live-receiver" || participant === room.localParticipant) return;
+    const q = String(quality || "").toLowerCase();
+    if (q === "poor" || q === "lost") setNetSlow(true, true);
+    else if ((q === "good" || q === "excellent") && !remoteTrackMuted) setNetSlow(false, true);
+  });
   room.on(E.DataReceived, (payload, participant, kind, topic) => {
     if (topic && topic !== "rimrin") return;
     let msg;
@@ -554,8 +823,13 @@ function wireRoomEvents(LK) {
       video.classList.add("hidden");
       $("placeholder").classList.add("hidden");
       if (streamRole === "live-receiver") {
-        chip("● LIVE · quality adapts");
-        status("● LIVE from " + (partnerName || "partner") + " — quality adapts, no buffering", fileName);
+        if (LK.TrackEvent && track.on) {
+          track.on(LK.TrackEvent.Muted, () => { remoteTrackMuted = true; setNetSlow(true, true); });
+          track.on(LK.TrackEvent.Unmuted, () => { remoteTrackMuted = false; setNetSlow(false, true); });
+        }
+        refreshChip();
+        syncStatusRow();
+        updateLiveControls();
       } else {
         chip("● Partner is sharing — video is live");
         status("Screen Share", partnerName || "Partner");
@@ -568,15 +842,356 @@ function wireRoomEvents(LK) {
       shareVideo.classList.add("hidden");
       shareVideo.classList.remove("liveFill");
       video.classList.remove("hidden");
-      chip(streamRole !== "none" ? chipText() : null);
+      refreshChip();
+      updateLiveControls();
       if (streamRole === "none") $("placeholder").classList.remove("hidden");
     }
   });
 }
+/* Chip is truthful: LIVE only while intent is playing and neither side
+   is buffering; PAUSED otherwise (ended gets its own label). */
 function chipText() {
-  if (streamRole === "live-host") return "● LIVE · You are hosting";
-  if (streamRole === "live-receiver") return "● LIVE · quality adapts";
-  return streamRole === "streamer" ? "● Streaming to partner" : "● Live from host";
+  if (endedState) return "⏹ ENDED";
+  if (!playbackStarted) {
+    return streamRole === "streamer" ? "● Streaming to partner" : "● Live from host";
+  }
+  const live = intentPlaying && !anyBuffering();
+  if (streamRole === "live-host") return live ? "● LIVE · You are hosting" : "⏸ PAUSED · You are hosting";
+  if (streamRole === "live-receiver") return live ? "● LIVE · quality adapts" : "⏸ PAUSED · quality adapts";
+  if (streamRole === "streamer") return live ? "● Streaming to partner" : "⏸ PAUSED · Streaming to partner";
+  return live ? "● Live from host" : "⏸ PAUSED · Live from host";
+}
+function setNetSlow(v, notify) {
+  v = !!v;
+  if (netSlow === v) return;
+  netSlow = v;
+  if (isHostRole()) {
+    if (v) showPill("Partner net slow — video may freeze", true);
+    else if (intentPlaying && !anyBuffering() && !endedState) clearPill();
+    return;
+  }
+  if (streamRole !== "live-receiver") return;
+  if (v) {
+    announceSync("net-slow", partnerName || "Partner", currentPositionMs());
+  } else {
+    if (intentPlaying && !anyBuffering() && !endedState) clearPill();
+    refreshChip();
+    syncStatusRow();
+  }
+  if (notify) sendState("net-slow", "net-slow", { value: v ? "slow" : "ok" });
+}
+
+/* ---------- Perfect Sync: host apply ---------- */
+function cancelPendingResume() {
+  if (pendingResumeTimer) { clearTimeout(pendingResumeTimer); pendingResumeTimer = null; }
+  pendingStartAtMs = 0;
+}
+function cancelScheduledPlay() {
+  if (scheduledPlayTimer) { clearTimeout(scheduledPlayTimer); scheduledPlayTimer = null; }
+}
+function hostPause(actor) {
+  cancelPendingResume();
+  pendingResumeActor = "";
+  setIntent(false);
+  pauseSuppressed();
+  sendSync("pause", actor, { startAtMs: 0 });
+  announceSync("pause", actor, currentPositionMs());
+}
+/* Aligned resume: broadcast first with startAtMs=sentAtMs+600, then the
+   host itself waits until startAtMs so both sides start on the same
+   frame. While either side buffers, intent is recorded but playback
+   waits for ready (see hostReady). */
+function hostResume(actor, reason) {
+  reason = reason || "resume";
+  if (endedState || video.ended) {
+    suppressEvents(220);
+    video.currentTime = 0;
+    endedState = false;
+  }
+  setIntent(true);
+  if (anyBuffering()) {
+    pendingResumeActor = actor;
+    pauseSuppressed();
+    const cause = localBuffering ? myName : (remoteBufferingActor || actor);
+    sendSync("buffering", cause, { startAtMs: 0 });
+    announceSync("buffering", cause, currentPositionMs());
+    return;
+  }
+  cancelPendingResume();
+  pauseSuppressed();
+  const sentAtMs = Date.now();
+  const startAtMs = sentAtMs + 600;
+  pendingStartAtMs = startAtMs;
+  const pos = currentPositionMs();
+  sendSync(reason, actor, { sentAtMs: sentAtMs, startAtMs: startAtMs, positionMs: pos });
+  announceSync(reason, actor, pos);
+  pendingResumeTimer = setTimeout(() => {
+    pendingResumeTimer = null;
+    pendingStartAtMs = 0;
+    if (isHostRole() && hostIntentPlaying && !anyBuffering() && !endedState) {
+      playSuppressed();
+    }
+  }, Math.max(0, startAtMs - Date.now()));
+}
+function hostSeek(actor, positionMs) {
+  const target = Math.max(0, Math.round(positionMs || 0));
+  const wasPendingResume = !!pendingResumeTimer;
+  cancelPendingResume();
+  suppressEvents(260);
+  video.currentTime = target / 1000;
+  if (isFinite(video.duration) && target < video.duration * 1000) endedState = false;
+  sendSync("seek", actor, { positionMs: target, startAtMs: 0 });
+  announceSync("seek", actor, target);
+  if (hostIntentPlaying && !anyBuffering()) {
+    if (wasPendingResume) hostResume(actor, "resume");
+    else if (video.paused) playSuppressed();
+  } else if (!hostIntentPlaying) {
+    pauseSuppressed();
+  }
+}
+function hostBufferingBroadcast(actor) {
+  cancelPendingResume();
+  pauseSuppressed();
+  sendSync("buffering", actor, { startAtMs: 0 });
+  announceSync("buffering", actor, currentPositionMs());
+}
+/* Resume only when BOTH sides are ready and prior intent was playing. */
+function hostReady(actor) {
+  if (localBuffering) { hostBufferingBroadcast(myName); return; }
+  if (remoteBuffering) { hostBufferingBroadcast(remoteBufferingActor || actor); return; }
+  if (hostIntentPlaying) {
+    const resumeActor = pendingResumeActor || actor;
+    pendingResumeActor = "";
+    hostResume(resumeActor, "ready");
+  }
+  else {
+    sendSync("ready", actor, { startAtMs: 0 });
+    announceSync("ready", actor, currentPositionMs());
+  }
+}
+function onLocalBuffering(isBuffering) {
+  if (localBuffering === isBuffering) return;
+  if (streamRole === "live-receiver") freezeLivePosition();
+  localBuffering = isBuffering;
+  if (isBuffering) {
+    bufferingActor = myName;
+    if (isHostRole()) {
+      hostBufferingBroadcast(myName);
+    } else if (streamRole === "receiver") {
+      cancelScheduledPlay();
+      pauseSuppressed();
+      sendState("buffering", "buffering");
+      announceSync("buffering", myName, currentPositionMs());
+    }
+  } else if (isHostRole()) {
+    hostReady(myName);
+  } else if (streamRole === "receiver") {
+    sendState("ready", "ready");
+    if (remoteBuffering) {
+      announceSync("buffering", remoteBufferingActor, currentPositionMs());
+    } else if (intentPlaying) {
+      showPill("Ready — resuming together…", false);
+      refreshChip();
+    } else {
+      announceSync("pause", lastActor, currentPositionMs());
+    }
+  }
+}
+
+/* ---------- Perfect Sync: receiver apply ---------- */
+function scheduleCloudPlay(msg, transit) {
+  cancelScheduledPlay();
+  const now = Date.now();
+  const startAtMs = msg.startAtMs || 0;
+  const pos = msg.positionMs || 0;
+  if (startAtMs > now && startAtMs - now <= 2000) {
+    /* Wait for the shared start instant, parked on the exact frame.
+       (>2s out means clock skew between phones — play now instead.) */
+    pauseSuppressed();
+    if (Math.abs(video.currentTime * 1000 - pos) > 120) {
+      suppressEvents(260);
+      video.currentTime = pos / 1000;
+    }
+    scheduledPlayTimer = setTimeout(() => {
+      scheduledPlayTimer = null;
+      if (streamRole === "receiver" && intentPlaying && !anyBuffering() && !endedState) {
+        playSuppressed();
+      }
+    }, startAtMs - now);
+  } else {
+    const elapsed = startAtMs && startAtMs <= now
+      ? Math.max(0, now - startAtMs) : transit;
+    const expected = pos + elapsed;
+    if (Math.abs(video.currentTime * 1000 - expected) > 120) {
+      suppressEvents(260);
+      video.currentTime = expected / 1000;
+    }
+    video.playbackRate = 1;
+    playSuppressed();
+  }
+}
+function applySync(msg) {
+  if (!isReceiverRole() || msg.sessionId !== activeSession) return;
+  const seq = msg.seq || 0;
+  if (seq > 0) {
+    if (seq <= lastAppliedSeq) return; /* stale / out of order */
+    lastAppliedSeq = seq;
+  }
+  const actor = msg.actor || msg.fromName || partnerName || "Partner";
+  const reason = msg.reason ||
+    (msg.action === "play" ? "resume" : msg.action || "heartbeat");
+  const intent = msg.intentPlaying != null ? !!msg.intentPlaying : !!msg.playing;
+  const now = Date.now();
+  const transit = msg.sentAtMs
+    ? Math.min(1000, Math.max(0, now - msg.sentAtMs)) : 0;
+  const pos = msg.positionMs || 0;
+  if (msg.durationMs) liveDurationMs = msg.durationMs;
+  if (streamRole === "receiver") {
+    uploadedBytes = msg.offset || uploadedBytes;
+    if (cloudFileSize > 0) progress(uploadedBytes / cloudFileSize);
+  }
+  /* Optimistic UI guard: a heartbeat generated before the host applied
+     my tap must not flip my pill/chip back. The ack (same actor+reason)
+     clears the guard; otherwise it expires. */
+  if (pendingOptimistic && now > pendingOptimistic.expires) pendingOptimistic = null;
+  if (pendingOptimistic && actor === myName && reason === pendingOptimistic.reason) {
+    pendingOptimistic = null;
+  } else if (pendingOptimistic && reason === "heartbeat" &&
+      (intent !== pendingOptimistic.intent || pendingOptimistic.reason === "seek")) {
+    updateLiveControls();
+    return;
+  }
+
+  if (reason === "pause") {
+    cancelScheduledPlay();
+    remoteBuffering = false; remoteBufferingActor = "";
+    setIntent(false);
+    endedState = false;
+    if (streamRole === "live-receiver") {
+      livePositionMs = pos; livePositionAtMs = now;
+    } else {
+      /* Pause-at-position: land on the host frame, then pause. */
+      if (Math.abs(video.currentTime * 1000 - pos) > 250) {
+        suppressEvents(260);
+        video.currentTime = pos / 1000;
+      }
+      video.playbackRate = 1;
+      pauseSuppressed();
+    }
+    announceSync("pause", actor, pos);
+  } else if (reason === "resume" || reason === "start" || reason === "ready") {
+    remoteBuffering = false; remoteBufferingActor = "";
+    endedState = false;
+    setIntent(intent);
+    if (intent) {
+      if (streamRole === "live-receiver") {
+        livePositionMs = pos;
+        livePositionAtMs = msg.startAtMs && msg.startAtMs - now <= 2000
+          ? msg.startAtMs : now;
+      } else if (!anyBuffering()) {
+        scheduleCloudPlay(msg, transit);
+      } else {
+        pauseSuppressed();
+      }
+    } else {
+      cancelScheduledPlay();
+      if (streamRole === "live-receiver") {
+        livePositionMs = pos; livePositionAtMs = now;
+      } else pauseSuppressed();
+    }
+    announceSync(reason, actor, pos);
+  } else if (reason === "seek") {
+    cancelScheduledPlay();
+    remoteBuffering = false; remoteBufferingActor = "";
+    setIntent(intent);
+    if (!liveDurationMs || pos < liveDurationMs) endedState = false;
+    if (streamRole === "live-receiver") {
+      livePositionMs = intent ? pos + transit : pos;
+      livePositionAtMs = now;
+    } else {
+      suppressEvents(260);
+      video.currentTime = (intent ? pos + transit : pos) / 1000;
+      video.playbackRate = 1;
+      if (intent && !anyBuffering()) playSuppressed();
+      else pauseSuppressed();
+    }
+    announceSync("seek", actor, pos);
+  } else if (reason === "buffering") {
+    cancelScheduledPlay();
+    setIntent(intent); /* prior intent is preserved through buffering */
+    if (actor !== myName) {
+      remoteBuffering = true;
+      remoteBufferingActor = actor;
+    }
+    bufferingActor = localBuffering ? myName : actor;
+    if (streamRole === "live-receiver") {
+      livePositionMs = pos; livePositionAtMs = now;
+    } else {
+      video.playbackRate = 1;
+      pauseSuppressed();
+    }
+    announceSync("buffering", actor, pos);
+  } else if (reason === "ended") {
+    cancelScheduledPlay();
+    remoteBuffering = false; remoteBufferingActor = "";
+    setIntent(false);
+    endedState = true;
+    if (streamRole === "live-receiver") {
+      livePositionMs = pos; livePositionAtMs = now;
+    } else {
+      if (Math.abs(video.currentTime * 1000 - pos) > 250) {
+        suppressEvents(260);
+        video.currentTime = pos / 1000;
+      }
+      video.playbackRate = 1;
+      pauseSuppressed();
+    }
+    announceSync("ended", actor, pos);
+  } else if (reason === "net-slow") {
+    setNetSlow(true, false);
+  } else if (reason === "stop") {
+    stopStream(false);
+    status("Video stopped", "");
+    banner("Partner stopped the video");
+  } else { /* heartbeat */
+    setIntent(intent);
+    if (intent) endedState = false;
+    if (streamRole === "live-receiver") {
+      livePositionMs = intent && !anyBuffering() ? pos + transit : pos;
+      livePositionAtMs = now;
+    } else if (playbackStarted && !anyBuffering() && !endedState) {
+      if (intent) {
+        if (scheduledPlayTimer) {
+          /* aligned start already armed */
+        } else if (msg.startAtMs && msg.startAtMs > now && video.paused) {
+          scheduleCloudPlay(msg, transit);
+        } else {
+          /* Tight drift control: nudge rate past 200ms, seek past 800ms. */
+          const expected = pos + transit;
+          const diff = video.currentTime * 1000 - expected;
+          if (Math.abs(diff) > 800) {
+            suppressEvents(260);
+            video.currentTime = expected / 1000;
+            video.playbackRate = 1;
+          } else if (Math.abs(diff) > 200) {
+            video.playbackRate = diff < 0 ? 1.05 : 0.95;
+          } else {
+            video.playbackRate = 1;
+          }
+          if (video.paused && !scheduledPlayTimer) playSuppressed();
+        }
+      } else {
+        if (Math.abs(video.currentTime * 1000 - pos) > 250) {
+          suppressEvents(260);
+          video.currentTime = pos / 1000;
+        }
+        video.playbackRate = 1;
+        if (!video.paused) pauseSuppressed();
+      }
+    }
+    announceSync("heartbeat", actor, pos);
+  }
+  updateLiveControls();
 }
 
 /* ---------- incoming protocol messages ---------- */
@@ -596,47 +1211,31 @@ function onMessage(msg) {
       if (msg.emoji) floatReaction(msg.emoji);
       break;
     case "sync":
-      if (streamRole === "live-receiver" && msg.sessionId === activeSession) {
-        livePositionMs = msg.positionMs || 0;
-        if (msg.durationMs) liveDurationMs = msg.durationMs;
-        livePlaying = !!msg.playing;
-        status("● LIVE from " + (partnerName || "partner") + " — quality adapts, no buffering", fileName);
-      }
-      if (streamRole === "receiver" && msg.sessionId === activeSession) {
-        uploadedBytes = msg.offset || uploadedBytes;
-        if (cloudFileSize > 0) progress(uploadedBytes / cloudFileSize);
-        if (playbackStarted) {
-          status(uploadedBytes >= cloudFileSize
-            ? "● Watching together — synced"
-            : "● Watching together — host uploading " +
-              Math.floor(uploadedBytes / cloudFileSize * 100) + "%");
-        }
-        const target = (msg.positionMs || 0) / 1000;
-        const drift = Math.abs((video.currentTime || 0) - target);
-        suppressPlayerEvents = true;
-        if (msg.action === "seek" || drift > 1.5) {
-          video.currentTime = target;
-          video.playbackRate = 1;
-        } else if (drift > 0.35) {
-          video.playbackRate = (video.currentTime < target) ? 1.05 : 0.95;
-        } else {
-          video.playbackRate = 1;
-        }
-        if (msg.playing && video.paused) video.play().catch(() => {});
-        if (!msg.playing && !video.paused) video.pause();
-        setTimeout(() => { suppressPlayerEvents = false; }, 60);
-      }
+      applySync(msg);
       break;
     case "file-offer":
       if (msg.sessionId !== activeSession) startReceiving(msg);
+      else {
+        if (msg.seq && msg.seq > lastAppliedSeq) lastAppliedSeq = msg.seq;
+        if (streamRole === "receiver" && readySent && video.readyState >= 3) {
+          send({ kind: "file-ready", sessionId: activeSession, reason: "ready",
+            actor: myName, sentAtMs: Date.now(),
+            positionMs: currentPositionMs() });
+        }
+      }
       break;
     case "live-offer":
       if (msg.sessionId !== activeSession || streamRole !== "live-receiver") {
         startLiveReceiving(msg);
       } else {
-        livePositionMs = msg.positionMs || 0;
+        if (msg.seq && msg.seq > lastAppliedSeq) lastAppliedSeq = msg.seq;
         if (msg.durationMs) liveDurationMs = msg.durationMs;
-        livePlaying = !!msg.playing;
+        setIntent(msg.intentPlaying != null ? !!msg.intentPlaying : !!msg.playing);
+        livePositionMs = msg.positionMs || 0;
+        livePositionAtMs = Date.now();
+        refreshChip();
+        syncStatusRow();
+        updateLiveControls();
       }
       break;
     case "live-stop":
@@ -649,9 +1248,9 @@ function onMessage(msg) {
     case "file-ready":
       if (msg.sessionId === activeSession && streamRole === "streamer") {
         partnerReady = true;
-        status("● Watching together — synced");
         banner(null);
         maybeStartPlayback();
+        syncStatusRow();
       }
       break;
     case "file-stop":
@@ -667,33 +1266,55 @@ function onMessage(msg) {
         status("Stream error: " + (msg.text || ""));
       }
       break;
-    case "state":
-      if (msg.action === "buffering" &&
-          (streamRole === "streamer" || streamRole === "receiver")) {
-        partnerBuffering = true;
-        wasPlayingBeforeBuffer = !video.paused;
-        if (!video.paused) { suppressPlayerEvents = true; video.pause();
-          setTimeout(() => { suppressPlayerEvents = false; }, 60); }
-        if (streamRole === "streamer") sendSync("pause");
-      } else if (msg.action === "ready" &&
-          (streamRole === "streamer" || streamRole === "receiver")) {
-        partnerBuffering = false;
-        if (wasPlayingBeforeBuffer) {
-          video.play().catch(() => {});
-          if (streamRole === "streamer") sendSync("play");
+    case "state": {
+      if (msg.sessionId && activeSession && msg.sessionId !== activeSession) break;
+      const actor = msg.actor || msg.fromName || partnerName || "Partner";
+      const pos = msg.positionMs || currentPositionMs();
+      if (msg.action === "pause-request" && isHostRole()) {
+        hostPause(actor);
+      } else if (msg.action === "play-request" && isHostRole()) {
+        hostResume(actor, "resume");
+      } else if (msg.action === "seek-request" && isHostRole()) {
+        hostSeek(actor, msg.positionMs || 0);
+      } else if (msg.action === "buffering") {
+        if (isHostRole()) {
+          remoteBuffering = true;
+          remoteBufferingActor = actor;
+          bufferingActor = localBuffering ? myName : actor;
+          hostBufferingBroadcast(actor);
+        } else if (streamRole === "receiver") {
+          remoteBuffering = true;
+          remoteBufferingActor = actor;
+          cancelScheduledPlay();
+          pauseSuppressed();
+          announceSync("buffering", actor, pos);
         }
-      } else if (msg.action === "play-request" &&
-          (streamRole === "streamer" || streamRole === "live-host")) {
-        video.play().catch(() => {}); sendSync("play");
-      } else if (msg.action === "pause-request" &&
-          (streamRole === "streamer" || streamRole === "live-host")) {
-        video.pause(); sendSync("pause");
-      } else if (msg.action === "seek-request" &&
-          (streamRole === "streamer" || streamRole === "live-host")) {
-        video.currentTime = (msg.positionMs || 0) / 1000;
-        sendSync("seek");
+      } else if (msg.action === "ready") {
+        if (isHostRole()) {
+          remoteBuffering = false;
+          remoteBufferingActor = "";
+          hostReady(actor);
+        } else if (streamRole === "receiver") {
+          remoteBuffering = false;
+          remoteBufferingActor = "";
+          if (intentPlaying && !localBuffering) playSuppressed();
+          announceSync("ready", actor, pos);
+        }
+      } else if (msg.action === "ended") {
+        if (!endedState) {
+          cancelPendingResume();
+          cancelScheduledPlay();
+          setIntent(false);
+          endedState = true;
+          pauseSuppressed();
+          if (isHostRole()) sendSync("ended", actor, { startAtMs: 0 });
+          announceSync("ended", actor, pos);
+        }
+      } else if (msg.action === "net-slow") {
+        setNetSlow(msg.value !== "ok", false);
       }
       break;
+    }
   }
 }
 
@@ -740,7 +1361,11 @@ function startLiveReceiving(msg) {
   fileName = msg.fileName || "";
   livePositionMs = msg.positionMs || 0;
   liveDurationMs = msg.durationMs || 0;
-  livePlaying = !!msg.playing;
+  livePositionAtMs = Date.now();
+  lastAppliedSeq = msg.seq || 0;
+  lastActor = msg.actor || msg.fromName || partnerName || "Partner";
+  setIntent(msg.intentPlaying != null ? !!msg.intentPlaying : !!msg.playing);
+  livePlaying = intentPlaying;
   playbackStarted = true;
   progress(null);
   video.classList.add("hidden");
@@ -748,16 +1373,17 @@ function startLiveReceiving(msg) {
   if (!shareVideo.classList.contains("hidden")) {
     shareVideo.classList.add("liveFill");
   }
-  chip("● LIVE · quality adapts");
-  status("● LIVE from " + (msg.fromName || partnerName || "partner") +
-    " — quality adapts, no buffering", fileName);
   banner((msg.fromName || "Partner") + " is live — watching together");
   setTimeout(() => banner(null), 3000);
+  announceSync(intentPlaying ? "start" : "pause", lastActor, livePositionMs);
+  updateLiveControls();
 }
 function stopStream(sendStop) {
   if (sendStop && activeSession) {
     send({ kind: streamRole.indexOf("live") === 0 ? "live-stop" : "file-stop",
-      sessionId: activeSession });
+      sessionId: activeSession, reason: "stop", actor: myName,
+      intentPlaying: false, playing: false, sentAtMs: Date.now(),
+      positionMs: currentPositionMs() });
   }
   // Live host: unpublish captured tracks (takeover/stop/leave).
   if (liveTracks.length) {
@@ -782,14 +1408,26 @@ function stopStream(sendStop) {
   }
   if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
   if (readyTimer) { clearInterval(readyTimer); readyTimer = null; }
+  cancelPendingResume();
+  cancelScheduledPlay();
   streamRole = "none"; activeSession = 0; cloudKey = ""; cloudFileSize = 0;
   uploadedBytes = 0; fileName = ""; initialReady = false;
   playbackStarted = false; partnerReady = false; readySent = false;
-  suppressPlayerEvents = true;
-  video.pause(); video.removeAttribute("src"); video.load();
-  setTimeout(() => { suppressPlayerEvents = false; }, 60);
+  hostSeq = 0; lastAppliedSeq = 0;
+  hostIntentPlaying = false; intentPlaying = false; livePlaying = false;
+  localBuffering = false; remoteBuffering = false;
+  bufferingActor = ""; remoteBufferingActor = "";
+  endedState = false; netSlow = false; remoteTrackMuted = false;
+  lastActor = ""; lastReason = ""; pendingOptimistic = null; pendingResumeActor = "";
+  livePositionMs = 0; liveDurationMs = 0; livePositionAtMs = 0;
+  if (bufferingBanner) { banner(null); bufferingBanner = false; }
+  clearPill();
+  suppressEvents(160);
+  video.pause(); video.playbackRate = 1;
+  video.removeAttribute("src"); video.load();
   if (liveObjectUrl) { URL.revokeObjectURL(liveObjectUrl); liveObjectUrl = ""; }
   progress(null); chip(null);
+  updateLiveControls();
 }
 
 /* ---------- Watch File: LIVE hosting (web) ----------
@@ -814,13 +1452,15 @@ async function startLiveHosting(file) {
   streamRole = "live-host";
   fileName = file.name;
   playbackStarted = true;
+  setIntent(true);
+  lastActor = myName;
   banner(null);
   progress(null);
   status("● LIVE — starting…", fileName);
-  chip("● LIVE · You are hosting");
+  refreshChip();
   const published = [];
   liveObjectUrl = URL.createObjectURL(file);
-  suppressPlayerEvents = true;
+  suppressEvents(600);
   video.src = liveObjectUrl;
   video.volume = voiceOn ? 0.25 : 1;
   video.load();
@@ -897,13 +1537,12 @@ async function startLiveHosting(file) {
       return;
     }
     sharing = true;
-    status("● LIVE — streaming to partner, quality adapts to net", fileName);
+    setIntent(!video.paused && !video.ended);
+    lastActor = myName;
     sendLiveOffer();
-    sendSync(video.paused ? "pause" : "play");
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
-    heartbeatTimer = setInterval(() => {
-      if (streamRole === "live-host") sendSync("heartbeat");
-    }, 2000);
+    sendSync(intentPlaying ? "start" : "pause", myName, { startAtMs: 0 });
+    startHeartbeat();
+    announceSync(intentPlaying ? "start" : "pause", myName, currentPositionMs());
     videoTrack.onended = () => {
       if (streamRole === "live-host" && activeSession === session) {
         banner("Live video track ended — pick the file again or use Cloud backup.");
@@ -934,20 +1573,20 @@ async function startLiveHosting(file) {
     $("modeFileName").textContent = file.name;
     $("modeSheet").classList.remove("hidden");
   } finally {
-    setTimeout(() => { suppressPlayerEvents = false; }, 60);
+    suppressEvents(160);
   }
 }
 
 function loadCloudPlayer(key) {
-  suppressPlayerEvents = true;
+  suppressEvents(300);
   video.src = BASE + "/stream/" + key;
   video.load();
   video.pause();
   $("placeholder").classList.add("hidden");
   shareVideo.classList.add("hidden");
   video.classList.remove("hidden");
-  chip(chipText());
-  setTimeout(() => { suppressPlayerEvents = false; }, 60);
+  refreshChip();
+  updateLiveControls();
 }
 
 async function startStreaming(file) {
@@ -961,6 +1600,8 @@ async function startStreaming(file) {
   activeSession = session;
   streamRole = "streamer";
   fileName = file.name;
+  setIntent(false);
+  lastActor = myName;
   cloudFileSize = file.size;
   partnerReady = partnerName == null;
   banner(null);
@@ -1049,10 +1690,7 @@ async function startStreaming(file) {
           status("Uploading to cloud… " + Math.floor(uploaded / file.size * 100) +
             "% (starts together soon)");
         } else if (playbackStarted) {
-          status(uploaded >= file.size
-            ? "● Watching together — fully uploaded, synced"
-            : "● Watching together — uploading " +
-              Math.floor(uploaded / file.size * 100) + "% in background");
+          syncStatusRow();
         }
       }
     }
@@ -1065,7 +1703,7 @@ async function startStreaming(file) {
     });
     uploadedBytes = file.size;
     progress(1);
-    if (playbackStarted) status("● Watching together — fully uploaded, synced");
+    if (playbackStarted) syncStatusRow();
   } catch (e) {
     if (cancel.cancelled || activeSession !== session) return;
     banner("Upload error: " + (e.message || e));
@@ -1083,6 +1721,10 @@ function startReceiving(msg) {
   cloudFileSize = msg.fileSize;
   uploadedBytes = msg.offset || 0;
   fileName = msg.fileName || "";
+  lastAppliedSeq = msg.seq || 0;
+  lastActor = msg.actor || msg.fromName || partnerName || "Partner";
+  liveDurationMs = msg.durationMs || 0;
+  setIntent(false);
   initialReady = true;
   status("Buffering from cloud…", fileName);
   if (cloudFileSize > 0) progress(uploadedBytes / cloudFileSize);
@@ -1091,76 +1733,192 @@ function startReceiving(msg) {
   startReadyPoller();
 }
 
-/* Ready/start coordination, mirroring Android's 400ms poller. */
+/* Ready/start coordination: 400ms poller tracks local buffering
+   separately from remote buffering; resume happens only when both
+   sides are ready and prior intent was playing (hostReady/applySync). */
 function startReadyPoller() {
   if (readyTimer) clearInterval(readyTimer);
-  let lastBuffering = false;
   readyTimer = setInterval(() => {
     if (streamRole === "none") return;
-    const buffering = video.readyState < 3 && playbackStarted && !video.paused;
-    if (buffering !== lastBuffering) {
-      send({ kind: "state", action: buffering ? "buffering" : "ready" });
-      lastBuffering = buffering;
+    if (streamRole === "streamer" || streamRole === "receiver") {
+      const buffering = playbackStarted && intentPlaying && !endedState &&
+        video.readyState < 3;
+      onLocalBuffering(buffering);
     }
     if (streamRole === "receiver" && !readySent && video.readyState >= 3) {
       readySent = true;
       playbackStarted = true;
-      status("● Watching together — synced");
       banner(null);
-      send({ kind: "file-ready", sessionId: activeSession });
+      send({ kind: "file-ready", sessionId: activeSession, reason: "ready",
+        actor: myName, sentAtMs: Date.now(),
+        positionMs: currentPositionMs() });
+      syncStatusRow();
+      refreshChip();
     }
     maybeStartPlayback();
   }, 400);
-  if (streamRole === "streamer" && !heartbeatTimer) {
-    heartbeatTimer = setInterval(() => {
-      if (streamRole === "streamer") sendSync("heartbeat");
-    }, 2000);
-  }
+  if (streamRole === "streamer") startHeartbeat();
 }
 function maybeStartPlayback() {
   if (streamRole === "streamer" && initialReady && partnerReady &&
       !playbackStarted && video.readyState >= 3) {
     playbackStarted = true;
-    status("● Watching together — synced");
     banner(null);
-    video.play().catch(() => {
-      banner("Tap play on the video to start — browser blocked autoplay.");
-    });
-    sendSync("play");
+    hostResume(myName, "start");
   }
 }
 
-/* Local controls: host (cloud streamer / live host) is authority;
-   receiver sends requests. */
+/* Local controls: host (cloud streamer / live host) is authority and
+   broadcasts every action; receivers update their UI optimistically on
+   tap, then send a request the host acks with a sequenced sync. */
 video.addEventListener("play", () => {
   if (suppressPlayerEvents || streamRole === "none") return;
-  if (streamRole === "streamer" || streamRole === "live-host") sendSync("play");
-  else if (streamRole === "receiver") send({ kind: "state", action: "play-request" });
+  if (isHostRole()) {
+    hostResume(myName, "resume");
+  } else if (streamRole === "receiver") {
+    setIntent(true);
+    endedState = false;
+    pendingOptimistic = { reason: "resume", intent: true,
+      expires: Date.now() + 2500 };
+    announceSync("resume", myName, currentPositionMs());
+    sendRequest("play-request", "resume");
+  }
 });
 video.addEventListener("pause", () => {
   if (suppressPlayerEvents || streamRole === "none" || video.ended) return;
-  if (streamRole === "streamer" || streamRole === "live-host") sendSync("pause");
-  else if (streamRole === "receiver") send({ kind: "state", action: "pause-request" });
+  if (isHostRole()) {
+    hostPause(myName);
+  } else if (streamRole === "receiver") {
+    /* Native pause already stopped the local frame; tell the host. */
+    setIntent(false);
+    pendingOptimistic = { reason: "pause", intent: false,
+      expires: Date.now() + 2500 };
+    announceSync("pause", myName, currentPositionMs());
+    sendRequest("pause-request", "pause");
+  }
 });
 video.addEventListener("seeked", () => {
   if (suppressPlayerEvents || streamRole === "none") return;
   const posMs = Math.round(video.currentTime * 1000);
-  if (streamRole === "streamer" || streamRole === "live-host") sendSync("seek");
-  else if (streamRole === "receiver") {
-    send({ kind: "state", action: "seek-request", positionMs: posMs });
+  if (isHostRole()) {
+    hostSeek(myName, posMs);
+  } else if (streamRole === "receiver") {
+    pendingOptimistic = { reason: "seek", intent: intentPlaying,
+      expires: Date.now() + 2500 };
+    announceSync("seek", myName, posMs);
+    sendRequest("seek-request", "seek", posMs);
   }
 });
+video.addEventListener("waiting", () => {
+  if ((streamRole === "streamer" || streamRole === "receiver" ||
+       streamRole === "live-host") &&
+      playbackStarted && intentPlaying && !endedState) {
+    onLocalBuffering(true);
+  }
+});
+["canplay", "playing"].forEach((ev) => {
+  video.addEventListener(ev, () => {
+    if (localBuffering) onLocalBuffering(false);
+  });
+});
 video.addEventListener("ended", () => {
-  if (streamRole === "live-host") {
-    sendSync("pause");
-    status("● LIVE — video ended (pick another file or Stop)", fileName);
+  if (isHostRole()) {
+    cancelPendingResume();
+    setIntent(false);
+    endedState = true;
+    sendSync("ended", myName, { startAtMs: 0 });
+    announceSync("ended", myName, currentPositionMs());
+  } else if (streamRole === "receiver" && !endedState) {
+    cancelScheduledPlay();
+    setIntent(false);
+    endedState = true;
+    announceSync("ended", myName, currentPositionMs());
+    sendState("ended", "ended");
   }
 });
 video.addEventListener("error", () => {
-  if ((streamRole === "streamer" || streamRole === "receiver") && video.src) {
+  if ((streamRole === "streamer" || streamRole === "receiver") && video.src &&
+      intentPlaying && !endedState) {
     status("Buffering from cloud… (waiting for upload)");
   }
 });
+
+/* Live receiver: custom controls overlay (the received stream itself
+   has no seekable timeline — position comes from host sync/heartbeat
+   plus local increment only while intent is playing). */
+function liveToggleRequest() {
+  if (streamRole !== "live-receiver") return;
+  if (intentPlaying && !endedState) {
+    freezeLivePosition();
+    setIntent(false);
+    livePlaying = false;
+    pendingOptimistic = { reason: "pause", intent: false,
+      expires: Date.now() + 2500 };
+    announceSync("pause", myName, livePositionMs);
+    sendRequest("pause-request", "pause", Math.round(livePositionMs));
+  } else {
+    setIntent(true);
+    livePlaying = true;
+    endedState = false;
+    livePositionAtMs = Date.now();
+    pendingOptimistic = { reason: "resume", intent: true,
+      expires: Date.now() + 2500 };
+    announceSync("resume", myName, livePositionMs);
+    sendRequest("play-request", "resume", Math.round(livePositionMs));
+  }
+  updateLiveControls();
+}
+$("livePlayBtn").onclick = (e) => { e.stopPropagation(); liveToggleRequest(); };
+shareVideo.addEventListener("click", () => {
+  if (streamRole === "live-receiver") liveToggleRequest();
+});
+$("liveSeek").addEventListener("input", (e) => {
+  scrubbing = true;
+  $("liveTime").textContent = fmtTime(Number(e.target.value) * 1000) + " / " +
+    (liveDurationMs > 0 ? fmtTime(liveDurationMs) : "--:--");
+});
+$("liveSeek").addEventListener("change", (e) => {
+  scrubbing = false;
+  if (streamRole !== "live-receiver") return;
+  const target = Math.round(Number(e.target.value) * 1000);
+  livePositionMs = target;
+  livePositionAtMs = Date.now();
+  pendingOptimistic = { reason: "seek", intent: intentPlaying,
+    expires: Date.now() + 2500 };
+  announceSync("seek", myName, target);
+  sendRequest("seek-request", "seek", target);
+  updateLiveControls();
+});
+$("liveFsBtn").onclick = (e) => {
+  e.stopPropagation();
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  } else if ($("playerBox").requestFullscreen) {
+    /* Fullscreen the player box so pill + controls stay visible. */
+    $("playerBox").requestFullscreen().catch(() => {});
+  }
+};
+$("playerBox").addEventListener("dblclick", (e) => {
+  if (e.target !== video && e.target !== shareVideo) return;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if ($("playerBox").requestFullscreen) {
+    $("playerBox").requestFullscreen().catch(() => {});
+  }
+});
+shareVideo.addEventListener("waiting", () => {
+  if (streamRole === "live-receiver" && intentPlaying) setNetSlow(true, true);
+});
+shareVideo.addEventListener("playing", () => {
+  if (streamRole === "live-receiver" && netSlow && !remoteTrackMuted) {
+    setNetSlow(false, true);
+  }
+});
+setInterval(() => {
+  if (pendingOptimistic && Date.now() > pendingOptimistic.expires) {
+    pendingOptimistic = null;
+  }
+  if (streamRole === "live-receiver") updateLiveControls();
+}, 250);
 
 /* ---------- Voice Mode ---------- */
 $("voiceBtn").onclick = async () => {
