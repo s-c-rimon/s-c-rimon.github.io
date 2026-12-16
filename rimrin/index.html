@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RimRin — Watch Together</title>
 <meta name="theme-color" content="#171624">
+<meta name="description" content="RimRin — watch a movie or series together with chat and voice, from anywhere.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23171624'/%3E%3Cpath fill='%23fff' d='M8 8h26q18 0 18 22t-18 22H20l22 40H22L8 62Z'/%3E%3Cpath fill='%23A69BBF' d='M92 8H66q-18 0-18 22t18 22h14L58 92h20l14-30Z'/%3E%3Cpath fill='%23D8C8B5' d='M44 34l18 16-18 16Z'/%3E%3Ccircle cx='50' cy='86' r='3.5' fill='%23D8C8B5'/%3E%3C/svg%3E">
 <style>
 :root{
   --midnight:#171624; --slate:#514B68; --lav:#9387AE; --silver:#A69BBF;
@@ -23,26 +25,35 @@ body{
   min-height:100dvh;
 }
 button{font:inherit;cursor:pointer;border:none}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--champ);outline-offset:2px}
 input{font:inherit}
 .wrap{max-width:560px;margin:0 auto;padding:20px 16px 28px;min-height:100dvh;display:flex;flex-direction:column}
 .hidden{display:none!important}
 
 /* ---------- Home ---------- */
-.logoRow{display:flex;align-items:center;gap:12px;margin:14px 0 34px}
-.logoMark{width:46px;height:46px;border-radius:13px;flex:none;position:relative;
-  background:linear-gradient(135deg,#fff 0 45%,var(--lav) 46% 100%)}
-.logoMark:after{content:"";position:absolute;left:19px;top:14px;
-  border-left:15px solid var(--champ);border-top:9px solid transparent;border-bottom:9px solid transparent}
+.logoRow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:10px 0 36px}
+.brandLockup{display:flex;align-items:center;gap:12px;min-width:0}
+.logoMark{display:block;width:56px;height:56px;flex:none}
+.installBtn{display:inline-flex;align-items:center;gap:7px;flex:none;text-decoration:none;
+  padding:10px 18px;border-radius:99px;background:var(--champ);color:var(--midnight);
+  font-size:14px;font-weight:650;line-height:1;box-shadow:0 6px 18px rgba(216,200,181,.18);
+  transition:transform .18s ease,filter .18s ease}
+.installBtn:hover{filter:brightness(1.05);transform:translateY(-1px)}
+.installBtn:active{transform:scale(.98)}
+.installBtn svg{width:15px;height:15px;flex:none}
 .logoName{font-size:26px;font-weight:800;letter-spacing:.4px}
 .logoSub{font-size:12.5px;color:var(--silver);margin-top:1px}
 .greet{font-size:15px;color:var(--silver);font-weight:300}
 .myName{font-size:34px;font-weight:800;margin:2px 0 6px;line-height:1.15}
 .nameEdit{background:none;color:var(--champ);font-size:13px;padding:2px 0;margin-bottom:22px}
-.card{background:var(--card);border:1px solid rgba(147,135,174,.35);border-radius:20px;padding:18px;margin-bottom:14px}
+.card{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid rgba(147,135,174,.35);border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:0 14px 34px rgba(0,0,0,.22)}
 .card h2{font-size:16px;font-weight:700;margin-bottom:4px}
 .card p{font-size:13px;color:var(--silver);line-height:1.5;margin-bottom:14px}
 .btn{display:block;width:100%;text-align:center;font-weight:700;font-size:15.5px;
-  padding:15px;border-radius:99px;background:var(--slate);color:var(--white)}
+  padding:15px;border-radius:99px;background:var(--slate);color:var(--white);
+  transition:transform .18s ease,filter .18s ease}
+.btn:hover{filter:brightness(1.08)}
 .btn:active{transform:scale(.99)}
 .btn.champ{background:var(--champ);color:var(--midnight)}
 .btn.ghost{background:transparent;border:1.5px solid var(--slate);color:#e6e1f2}
@@ -54,14 +65,14 @@ input{font:inherit}
 .joinRow input:focus{border-color:var(--champ)}
 .joinRow .btn{width:auto;padding:13px 24px}
 .homeError{color:var(--danger);font-size:13.5px;min-height:20px;margin:4px 2px}
-.builtBy{margin-top:auto;padding-top:26px;text-align:center;color:var(--silver);font-size:12px}
-.builtBy b{color:var(--champ);letter-spacing:1.5px;font-weight:800}
+.builtBy{margin-top:auto;padding-top:28px;display:flex;align-items:center;justify-content:center;
+  gap:9px;color:var(--silver);font-size:12px}
+.builtBy img{height:20px;width:auto;max-width:62vw;display:block}
 
 /* ---------- Room ---------- */
 .roomWrap{max-width:760px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
 .topBar{display:flex;align-items:center;gap:9px;padding:12px 14px 10px}
-.topBar .logoMark{width:32px;height:32px;border-radius:9px}
-.topBar .logoMark:after{left:13px;top:10px;border-left-width:11px;border-top-width:6px;border-bottom-width:6px}
+.topBar .logoMark{width:34px;height:34px}
 .roomTitle{line-height:1.15;min-width:0}
 .roomTitle b{font-size:16.5px}
 .roomTitle span{display:block;font-size:11.5px;color:var(--silver);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -81,8 +92,7 @@ input{font:inherit}
 .playerBox video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .playerBox .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;
   align-items:center;justify-content:center;color:var(--silver);font-size:14px;text-align:center;padding:20px}
-.playerBox .placeholder .logoMark{width:56px;height:56px;border-radius:16px;opacity:.9}
-.playerBox .placeholder .logoMark:after{left:23px;top:17px;border-left-width:18px;border-top-width:11px;border-bottom-width:11px}
+.playerBox .placeholder .logoMark{width:72px;height:72px}
 .liveChip{position:absolute;top:10px;left:10px;z-index:3;font-size:11px;background:rgba(0,0,0,.55);
   color:var(--champ);padding:4px 10px;border-radius:99px}
 .statusRow{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#1e1a30;
@@ -121,6 +131,17 @@ input{font:inherit}
 .sheetCard p{font-size:13px;color:var(--silver);line-height:1.5;margin-bottom:14px}
 .bigCode{font-size:40px;font-weight:800;letter-spacing:8px;color:var(--champ);margin:8px 0 18px}
 .sheetCard .btn{margin-bottom:10px}
+@media (max-width:430px){
+  .wrap{padding:16px 14px 24px}
+  .logoRow{gap:10px;margin-bottom:30px}
+  .brandLockup{gap:10px}
+  .logoMark{width:48px;height:48px}
+  .logoName{font-size:23px}
+  .logoSub{font-size:11px}
+  .installBtn{padding:9px 14px;font-size:13.5px}
+  .myName{font-size:31px}
+  .joinRow .btn{padding:13px 19px}
+}
 @media (min-width:900px){
   .roomWrap{max-width:980px}
   .chat{min-height:200px}
@@ -128,15 +149,19 @@ input{font:inherit}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="rimrinLogo"><path fill="#FFFFFF" d="M8 8h26q18 0 18 22t-18 22H20l22 40H22L8 62Z"/><path fill="#A69BBF" d="M92 8H66q-18 0-18 22t18 22h14L58 92h20l14-30Z"/><path fill="#D8C8B5" d="M44 34l18 16-18 16Z"/><circle cx="50" cy="86" r="3.5" fill="#D8C8B5"/></g></defs></svg>
 
 <!-- ================= HOME ================= -->
 <div id="home" class="wrap">
   <div class="logoRow">
-    <div class="logoMark"></div>
-    <div>
-      <div class="logoName">RimRin</div>
-      <div class="logoSub">Watch together, from anywhere</div>
+    <div class="brandLockup">
+      <svg class="logoMark" viewBox="0 0 100 100" role="img" aria-label="RimRin logo"><use href="#rimrinLogo"/></svg>
+      <div>
+        <div class="logoName">RimRin</div>
+        <div class="logoSub">Watch together, from anywhere</div>
+      </div>
     </div>
+    <a class="installBtn" href="https://rimrin-token.saifuddin-chowdhury-bbs.workers.dev/download" aria-label="Install the RimRin Android app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>Install App</a>
   </div>
   <div class="greet" id="greeting">Good evening</div>
   <div class="myName" id="homeName">Saifuddin</div>
@@ -158,19 +183,19 @@ input{font:inherit}
   </div>
   <div class="homeError" id="homeError"></div>
 
-  <div class="builtBy">Built by <b>S.C. RIMON</b></div>
+  <div class="builtBy"><span>Built by</span><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAtAAAABRCAMAAADM+mH6AAAB/lBMVEXtz3DUs1bnQTTbuF/pzX3sz3334Zfz2o7nPC7oPC3tQTTuQjTwQzf5b2PZtFv5ioHrzHn12on///8AAAD////+/v7+/v7+/v/+/v7////////mOCzxRTjx2IzPKR3nxnH56Kv1VEf/AAD65JrdMSTaLiH//3/7mpH//wDzTUD/VVX//6r/qlX8opm/vz/dumPhulv98bKqAACqqlX5PjzhvmV/AAB/f3+qVQDHKBvbtlz3ZVj7vn3003vz2o7LKBzOqVD/f3/4c2jUKRjNqFDnOiz/VQB/fwC4IRe9JRq/PwC/Pz+/v3/FJhvJpE3Op1DPqVHQqlHdvGXpOi3vQzf02ZHv1IS7JRnNKRzUMyrZMSPGpE3UsljWsFfct17jLyHlOSzsPzP0RDj/fwD5hHrgv2roxnLiwnDkxXLz2Ivv1or44Jf+88S+Jhm/JhyqKiq/fz+/nz+7mUS8l0K/v7/DJhnTKx7UKiraLiTWLCDXLSDfPx/eNSbdMSTDnUvfr18AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/GUgkAAAAgHRSTlMRHCmQZ8dc3zdEdare/9H/jY39AARLd9Kvji3+/f38/P7+Af38/gL/Af4DAwP/BPr//wMDB/0CAgMw+/8F/qfMjwL/Eah1AwIZbgQEBExOcMzua9RSKEycixEzJkZutv+JrIoC/9ItTKtyzYn/O0gGBAgPKgR3qQYxn68IVrYiEF2Y410AABKnSURBVHja3Z0Hlxw1EoAHOOByGIWWNF7vMuv1rr3GNrZxDoDJcOQcDzg40uWc//qpuyd097QqqKXZeaf37j1zOzNKn0qlKlVpJFaL9EUccZHraYTctEaWv6dsMfalsEoOaGH5XWXKXyqMdvUvx3Rw/k+ntLbGFEXVuFnx/2WMtVo5J5nw+E85PWvfoI62y6inD40O+B4kKIo5mIs2DGsEXq0UOuaH/Qz6KVw0UgZ/XQW+H/xOiXMDmELL2In2X7QN8oxjI7MkwYPcpDhQ/LpRNdYUpqVwNrqjZecCUz5aFRBlDygdIJciYhw9ynZgIwxhXNSgfhlbz2Bg/qSwgW+G4PITZTp1uDiiV7tmeWtjMQvMSTDVvoIy7UXJgI76rvTXrtsSWtbb1Dhx0VpL3jiyh7G/WkREeyGRYLXOJ5ADtO6fb9+g1X6rGKJXeClRo+tHA2ehUnFAHaevfYyOeqD7m2bUqKPV2HGOoql6VdoVBQ+Rn99E+5BVvep4GOj+lvkG8XtB5oVOdD0Lw0godQgBKWODOhoEejweNbuRCeexFeSBdDadsqMFIqDT7UWVDiiHAR1cYGytI6RKkeahwlknmAWjQkgHVm45YXIg0MWoIZ51HpzHBUkyyNQbBCKQZNr+FmpFSHOBDjWoYNpSQryQZGCJs005JhxdzBKJJgC9ehxJV0gSJr2+Ax+CBh4I+8bSdaaDB3QYQ2yroW896NLwf5Y67zIHjnRkonGgAaUksya7bKJeZ7XAoA7RcVp1MoEGdgzHs2m5eC2sZTVMs0+uMAr11EgiLTDQOXmmKG6y93yfUYFOdyAEpoMroQvAAilTCOhyacC2B2lzCLRO68EGkojGgM40veSjdQb9HVWg85x/i+Z0sICGbYgsk5aKFC/ppUqvBRyRnoWkKPoI0Jmml7hbZtDfC0yBzncAXlbMBFoPPlejkh48WaQ/VfTPBqbtEYhGgM7XE+K5Or1gwBRol63DDfSYQBcDTJB0LIMjk2+Rd9yA6OjjTkMM6CNVoHPQhSrQ43xlqexwgMbFFtUpgkymDXrddcZBaW9c6IRjRMNAZxTQBAU6B89wtf6PJuPcLVcTD2g1yEtE5jKwoefcpVc2LrwqhVljYKDNGtblGnkujuZAuCJfeEBjk0D0Tsko6ZdTCVvduAhrBzW6hoHOYpGlKtBZ7CtqzR6VlUHlA02YBJrfGl+smuN1z6F90iYAdIMjQOeaYE1RoM2aq80vixYtYAGNt4pi/yScDgzvGlV6OUMEDiIaATpTZ0gKdPqTiBGIAl3kn7vZnW4O0HacQEST5lL2WFhU/jFZaILU2ix0Ww8Eusja/k1ToM0a5q5mjwM0ZZk5bECldAxJueZFvliR5OUTdhpCQGdTod3RKNDuiDwqPVKQDjRtZRvcPGvoXK1/UGZzQ98PgkTDQOfRKUkKtF5/tU66NUydZgJNu5nlRIoInK7taV0Cer4iGQpOyEx2BEAb/B5gDv8GWm3Oa1jdqeNIaDMeLqKp6pTrVk4DrIzv1lopV5Uyurv+l1KqDGSmDKuqh4WusQet5hDQ0M/7LqioIlMJ6KKKkk9WbRlInqJggdAlNGSgyWofaJAkg6LZq2kZ0A2OrMbCjQrJBDrgBo8Fuox9z1YoO53R7sgzhIQ7AAU/Kh7QiiqwZPStpJCgx7foKm3GbMrCpf6Eg4O36mFh2VRcr5kxCuhS3keX4TkEiip2WCSudkCXVqtS4MmLATTVcgqIaAYnnctv8EZpnSCl1Jl/REIhAoYPdH8wRJQOrURO8YjtdHXY8GwYp6cvnT7t/zfdJAktgbEzHKDpen3YKMk52qk20AW85QtGSGP1UShKoApTY1q9+64mRgHtcibjQvRG00xeNT29+NqGIR2EodrdiEBzzuU6xe1P27rMKRHDGTvhErRz6QigV52GkXboLJoGbQJscyA9zve+8ekPPvnkqe/909O9UUQbYFunA80wX0peZgDUdgDiZaIykUHImhigV4hGbtsVwVGP2oeJqiykcbS8nqfFpU+P1WXy+lPvigsbBHQYWccBuhgPFdE8m74jhdVggfPQuBTQT/Id7R03OOL6NoCRwcVJaPwIAe10LU3xBfHGsYd8OVUCPZm8/p54+v8LaKavtndomTZ93QTaDHGOhcSahnoecXOkG34MAp3QX1cUpeUaymBI0RublprTM559qYme/G1ztA6ABgbQUjGF1eA73k3zX/gsWUQnCwZm10ZehTLt8GMQ6Aw3hGrTZaQXwLZ4vvfYqYceunHjxoLoE3enlzfGzjFOIaF596V6MJNcf75bXk6W6QU05I81sXf72or/EUSslExDN1qBtCrLr02nl37oeX5if3//R5XW4Xme/EN8tikCWg0Hmn07zPbZZZlTqJZAO8o8pNu6Chl7WbVB9BHFFPbmgcL3yKYj6wXxfS+gn3jYl/0bpYguJfTH1zZC6ZAS3K7pQHOH362mIuJusoYAdCGHPB9gw6fCWN6K5r5yNFHfxoXNpoaw002nf33dA/3L/ZLoJ+ZAT/4irg5RE5J5CoFgWw7QNpbG+EveC1hhC9uAvUuHt65glQXG4TJaE8nLke9GZSiQBjDsNCb7qvjusQro/Yf3l0DvHb+7CSKa4OMlAR0WJ5p2vQGSsjgainX6HK6MqTDQFk3QouYxAkeXOSkQSAMA3ZiuS+IpfxA8dWO/LDMdugT6WrwxOpF4xt5q0FSgIWkS8iGbLtBh4WAQWgFRqtcPtCASTchtN85JdG+fC4Lqdkn8ogS6PBT+ZK5CT/aOH/95pC26HIgEhXjqIgKtASlP88uEr5cFf3xuuAOqV3mA1gDQhNvq1ZZPyD6aMUpS9xtOiUBPJp7oUw3PyolhQI/XUqpOEIEOHyaCP9CyIwM6iwIu6sw3700CmpLmUFdeOzw/dMY49v4brUGgG5/yKsekJLoU08dmfpUa6OlmA22pEStQi0rLH+VQGRbxeBL1TQOaQLQVFKBzpsfq8zhBhkrRsNr9azInusGz16EvbzbQjg40eB0df6UCUhcVMMwGDcE+IgmNy9bqCiD6JEVOonWfK8ASVI7L4t3JZI70ZMHznQtTsdFAG3JeDuAztjrAYkMK6+DAXyUWsarymO0QoME2N4gmPBokMyaJlvR0yC17/lXx70mznKiAfk48v9lAK2peDugUVJ8rQ8M0z9qCed8d1sZNA5pCdBHUWIvGs275nsHqsdEDA9lUuZ8W701ONHEueT7+bOxljjUBbcipwECjXbUBh4DH043VkefBBTNPhuPyAG2jgabcmC5wCV0/dJJL7XCC7q1tDeRV8ffJ3okTTZy9gL4qNhpoxwBaw6sCEdGggJYSVu0kPCLD7NBFlB2anM8xaFJoP43s68qDtGUk+G59dvrZ3TuTvb29kuYa5+Nvxzu+1wO0pmcfBSZez/bfkCzCDCkWUylmB1dJnrM040wBOt553QY6+Vuu/Yox4T5Wg2hx987Hxxvl7elUbDTQlp7wHLzrhpkhao9lWGOhSeDwkhpwlwO64u0oQEe/U9IBevYwrtMmNdSKkVCtfYS8LH77zvG9Bc/PiQ0HmvMkBRDZsbw+BIhowCuz9G0bRKexZCGUQoWGbtu1g3ejiF4Beh5pIl2ZHMiYVC5hy1CiO6LB83vtnTsVzXf+/Oyga0lrANpwHg0iAAmIaAfe/cR927OMkkTBkijwAboPbWlhVkygG9kw2Hd5nB2T9y/ollnnwxe8nL527Te/frb+9yYDbTnPusGqpsQGygjCHVzs9A38PT6kEBDQUMSK7SZIM2mAZkVvd4piKNEams22kJ7bnZ8fdm00O9Ct27IEoBXBLgSIaFxAo6c+QBDGxhSCJzpLBjqK6CDQsbctHQNoCYHRvXU6vXDhwuBQwsxAd56vJwBtx4STcVAxMZQ75cDp+08EX2VinsGob7uSBp59xQgFOtnp1vX4Viy4dYv0iZvyAq27iZdRoMNal+W8VAnKVjB4BEkGatmJkyT2bLtkAE1xGmYFWmKDxwhVLpRsa/ObDnSZ1JD8cAqmvnZvPMfGwApcSYYzpLBS29Wf1IgTlQE0n+gu0IOj7Oi+QvTOaqHlwDatEWjtVncUHGjcaBeVpcC00wzJItJwN1+nePZRSco9OkZy2/XFszOv6ieW0EBv+oBGA2VS54fOB7QTkrNgZ0AbolGIKaLJyXoltlHMJgEVd7O/4045xwSaG3zSdX1LHV2QVwlk7y1/wn5SvoRgoxrUd8cvm8rB24Hqm3TkHC88EW3IT07Mz6bYcilsmRQOlNBOaUNrGhNo3hGiBbTM+OZZr9sp73M1Rd+DfPl0aNapF8tk7yLeMQx9Gb2uQV0u9SMrnfdBKklGdiyrCKBZTsM20Bmf9+r3o2Z91lWtChVgbgv8XRXDJBoF2gCjxTlAo05ZJDpoLQ/JLoyRbKA5RLeuj+aMlDWhxZdzKDXD9m0IGnjBIxoGGtotLM/G2WmGZFybmV/pWw/QyCtYlv/QJgB03l6FdpOcSofhqByGYDRhEo0BTTTaMWenbzFg3u31vI28iExjA013GjZCsHIGFbaE5eHJw8ObJ/MrHZV34WRZ2eGUIqEJ79DxiMaAtpwTNFlES85R2KB38tIfM2KAJhPdjCm0+fviy5zki9kVnbLKQ9GqdRjQ+Oprv6qHAV1w2kIV0brXmmSQpbMWpQPdDqCQAv8XywE686azOBN6sh745vbtr74Q4iDvUbQevjcfuH37Z2/NiR4INIHodlpu8FDoWFBS3ynt9yehyTfWoHTML9bGAU10Gi4TzeRdoXbB85sP7jyys7u79dOb8iDn3lD6WOXj3+xWld0/qokeCjSPaERCa45NmypENdOYZAnpEBJqgAOAphE9TwWW+/3y2RR5nj1hOzu7W1tbX565OI29U0UbvpMHt8vKdnxl219URA8GmvBcaDMtNyihDc/ESUKuCL3AgiZek7ltdw6PWMCiGAnbyCK3Xd7OzGiZPj76emenZmz71mviTOydKtLwHYqvKp7L5XPr83vkNAXQHKIRCZ3DIqTY1tElZ3mtApT73WhYLiEafLQWBWrWmxfFW7s7O498WzL24Pa5/y7U6ORE+5334GC05Wn+9pFq+Wy/Js4mAZpBNAg08Csq6F/QUQIayczVeLksm1grHOXJAjzOHFf5cic8bzX0UNz2QO/MENv+YC6iq04WiSs89Ktnq6pst6zto7KyFEDjXM2JhoFmGe2IIjq8FCj9zqd1tKw/Q4BGnYZmtAYFeiE3DsTXJWMzxLY/LIXmkAAysMKb4jt1ZZUOvf3jJIdCFtGwylHwW4JtDkZKfuIX2SI6y1ZtJS2ftaWZTsFg7FF+BXqpVB6I+7e2dnerM6EH+uUG0EkzkVXyoAJ6a1HZK+mAxkfMSDT7KNNoR7pG6oClQMuamyV5lhYdf9MQoBH3lhplV6Ab282L4sutWdnePnf+paXKMctEZhMNYFnhGfGrW4vKHt1+snTlpAKaQLSEE55zjXYUFdJEfXEl1FoXycUz8TqrJZpOJWAgGuVWoJs2qBc9Y9s1Ydvnrr/6h/mhMG0mstmwHBzc3F7W5lfP2WRAE4kGJXTBNNoRtB0HPQspifXJtGlozerTfkOBhoi2YpRZgW6rT1dGn2/X5dz18y+3BPQ8x81gpBca+6F47VZd2aPnzr/y+2em6YAm2LgMCLST46iGSEY2E6qysnpJMFk6uApneuJZaja98Mg6McqqQJtO4OhJcU+5/T96zvP85DMXe5s6VPFYzs9FcV+N8/Xzr76fyLHCIhoAWo2juAR0BwNG/XFeu6ouLQ9XPArreiP3hwMdtPP6HxhldHj2rM/HxT0feaDPn3/1sWfkQaCtfjTjxXTjjHNwRdx33QN9/vorf/Q1JwWaYJYxgF0XOHo5uCEhHJCsMPTMa4tJUIPEtNGhRBQJgA4QXY7BSKk8Z0Kje9enl5MfPPbkYy//B2ysF9ORw9kekwPx/oe+tpdEzXMdx5kGaMJlUg9RSFwoF7K7F7hvQXE1byRlSn90nIhnurBKimBeFRkMpmYk8O2zMFbmh5FI7vAsCqPDHbpy0L4+Gs7vUD5uyc2C2pVTcy39Crr18pPHokQXEnho0A3wlq3yYCXha4al5MxGkjsJZTytFFg2jyLBwbxrkK5tpSMvsnS6ohaBfOEOXTx75ndnr5ByltThxIoR6N0dkitnz545e7ElqHr7ayMeYCjtjGBrlJTBgPTAV60jBRq0NVyzkuOmX0QHqgx2fTEJVSpa+MFRL8asVujkz/6s7fA5aA9DMTOnpE0F1sjfkOZXIiBbY1lrZe16pSuzHRdlILbKkjVtdS69bHGzIO9ZnuXqH2WOCS/HpEw6+dRh8EpR2ZB6EMr/83/Nkvg49NMnMgAAAABJRU5ErkJggg==" alt="S.C. RIMON"></div>
 </div>
 
 <!-- ================= ROOM ================= -->
 <div id="room" class="roomWrap hidden">
   <div class="topBar">
-    <div class="logoMark"></div>
+    <svg class="logoMark" viewBox="0 0 100 100" aria-hidden="true"><use href="#rimrinLogo"/></svg>
     <div class="roomTitle">
       <b>RimRin</b>
       <span id="partnerLine">Waiting for partner…</span>
     </div>
     <div class="pill" id="connPill">Connecting…</div>
-    <button class="iconBtn" id="shareBtn" title="Invite">⤴</button>
+    <button class="iconBtn" id="shareBtn" title="Invite" aria-label="Invite partner"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#D8C8B5" stroke-width="1.8" aria-hidden="true"><path d="M8.5 12 16 5.5M8.5 12 16 18.5"/><circle cx="18" cy="5" r="2.6" fill="#D8C8B5" stroke="none"/><circle cx="6" cy="12" r="2.6" fill="#D8C8B5" stroke="none"/><circle cx="18" cy="19" r="2.6" fill="#D8C8B5" stroke="none"/></svg></button>
     <button class="leaveBtn" id="leaveBtn">Leave</button>
   </div>
 
@@ -185,7 +210,7 @@ input{font:inherit}
     <video id="shareVideo" playsinline autoplay class="hidden"></video>
     <div class="liveChip hidden" id="liveChip"></div>
     <div class="placeholder" id="placeholder">
-      <div class="logoMark"></div>
+      <svg class="logoMark" viewBox="0 0 100 100" aria-hidden="true"><use href="#rimrinLogo"/></svg>
       <div id="placeholderText">Pick a video file to watch together,<br>or wait for your partner to start one.</div>
     </div>
   </div>
@@ -208,7 +233,7 @@ input{font:inherit}
   <div class="reacts" id="reacts"></div>
   <div class="voiceNote" id="voiceNote">Voice Mode OFF — only the video audio is streaming</div>
   <div class="inputRow">
-    <button class="voiceBtn" id="voiceBtn">🎙 Voice</button>
+    <button class="voiceBtn" id="voiceBtn">Voice</button>
     <input id="chatInput" placeholder="Message" autocomplete="off">
     <button class="sendBtn" id="sendBtn">Send</button>
   </div>
@@ -373,6 +398,7 @@ $("chatInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendC
 ["❤️", "😂", "😮", "👏", "🔥"].forEach((emoji) => {
   const b = document.createElement("button");
   b.textContent = emoji;
+  b.setAttribute("aria-label", "Send reaction " + emoji);
   b.onclick = () => { floatReaction(emoji); send({ kind: "reaction", emoji: emoji }); };
   $("reacts").appendChild(b);
 });
@@ -858,7 +884,7 @@ $("voiceBtn").onclick = async () => {
     voiceOn = !voiceOn;
     await room.localParticipant.setMicrophoneEnabled(voiceOn);
     $("voiceBtn").classList.toggle("on", voiceOn);
-    $("voiceBtn").textContent = voiceOn ? "🎙 Voice ON" : "🎙 Voice";
+    $("voiceBtn").textContent = voiceOn ? "Voice ON" : "Voice";
     video.volume = voiceOn ? 0.25 : 1;
     $("voiceNote").textContent = voiceOn
       ? "Voice Mode ON — you can talk, movie volume lowered"
@@ -870,7 +896,7 @@ $("voiceBtn").onclick = async () => {
 };
 
 /* ---------- Invite ---------- */
-function inviteLink() { return BASE + "/?room=" + roomCode; }
+function inviteLink() { return location.origin + location.pathname + "?room=" + roomCode; }
 function openInvite() {
   $("inviteCode").textContent = roomCode;
   $("inviteSheet").classList.remove("hidden");
