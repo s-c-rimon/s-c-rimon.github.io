@@ -65,6 +65,24 @@ input{font:inherit}
 .joinRow input:focus{border-color:var(--champ)}
 .joinRow .btn{width:auto;padding:13px 24px}
 .homeError{color:var(--danger);font-size:13.5px;min-height:20px;margin:4px 2px}
+.partnerHead{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.avatar{width:52px;height:52px;border-radius:50%;background:var(--slate);color:var(--champ);
+  display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;flex:none}
+.partnerHead h2{margin:0}
+.partnerHead p{margin:2px 0 0}
+.forgetBtn{margin-left:auto;background:none;color:var(--silver);font-size:12px;padding:6px}
+.partnerActions{display:flex;gap:9px;margin-top:10px}
+.partnerActions .btn{flex:1;padding:13px 8px;font-size:14px}
+.inviteStatus{margin:0 14px 10px;color:var(--champ);font-size:12.5px;font-weight:600}
+.waitBar{flex-wrap:wrap}
+#room.chatFocus .playerBox,#room.chatFocus .actions,#room.chatFocus .note,
+#room.chatFocus .statusRow,#room.chatFocus #progressWrap{display:none}
+.chatFocusBar{display:none;margin:0 14px 10px;background:var(--card2);border-radius:16px;
+  padding:14px;align-items:center;gap:12px}
+#room.chatFocus .chatFocusBar{display:flex}
+.chatFocusBar b{display:block;font-size:17px}
+.chatFocusBar span{color:var(--silver);font-size:12px}
+.chatFocusBar .btn{width:auto;padding:12px 18px;font-size:14px;flex:none}
 .builtBy{margin-top:auto;padding-top:28px;display:flex;align-items:center;justify-content:center;
   gap:9px;color:var(--silver);font-size:12px}
 .builtBy img{height:20px;width:auto;max-width:62vw;display:block}
@@ -183,6 +201,22 @@ input{font:inherit}
   <div class="myName" id="homeName">Saifuddin</div>
   <button class="nameEdit" id="editName">Change name</button>
 
+  <div class="card hidden" id="partnerCard">
+    <div class="partnerHead">
+      <div class="avatar" id="partnerAvatar">?</div>
+      <div>
+        <h2 id="partnerCardName">Partner</h2>
+        <p>Your partner · saved room, no code needed</p>
+      </div>
+      <button class="forgetBtn" id="forgetPartnerBtn">Forget</button>
+    </div>
+    <button class="btn champ" id="partnerWatchBtn">Watch together</button>
+    <div class="partnerActions">
+      <button class="btn ghost" id="partnerChatBtn">💬 Chat</button>
+      <button class="btn ghost" id="partnerVoiceBtn">🎙 Voice call</button>
+    </div>
+  </div>
+
   <div class="card">
     <h2>Create a room</h2>
     <p>Start a private room and share the code with your partner. Works with the RimRin Android app too.</p>
@@ -218,7 +252,16 @@ input{font:inherit}
   <div class="banner hidden" id="banner"></div>
   <div class="waitBar hidden" id="waitBar">
     <span>Room code <b id="waitCode"></b></span>
+    <button id="invitePartnerBtn" class="hidden">📞 Invite partner</button>
     <button id="waitShare">Share invite</button>
+  </div>
+  <div class="inviteStatus hidden" id="inviteStatus"></div>
+  <div class="chatFocusBar" id="chatFocusBar">
+    <div style="flex:1;min-width:0">
+      <b id="chatPartnerName">Partner</b>
+      <span id="chatPresence">Connecting…</span>
+    </div>
+    <button class="btn champ" id="chatWatchBtn">Watch together</button>
   </div>
 
   <div class="playerBox" id="playerBox">
@@ -262,6 +305,16 @@ input{font:inherit}
   </div>
 </div>
 
+<!-- Incoming saved-partner invite (call-like) -->
+<div class="sheet hidden" id="incomingInviteSheet">
+  <div class="sheetCard">
+    <h3 id="incomingTitle">📞 Partner is inviting you</h3>
+    <p id="incomingText">Join in RimRin now? No code needed.</p>
+    <button class="btn champ" id="incomingJoinBtn">Join</button>
+    <button class="btn ghost" id="incomingDeclineBtn">Decline</button>
+  </div>
+</div>
+
 <!-- Mode sheet: Live (default) / Cloud backup -->
 <div class="sheet hidden" id="modeSheet">
   <div class="sheetCard">
@@ -280,6 +333,8 @@ input{font:inherit}
     <h3>Invite your partner</h3>
     <p>Share this code, or send the link — it opens RimRin web with the code filled in. The Android app can join with the same code.</p>
     <div class="bigCode" id="inviteCode"></div>
+    <button class="btn champ hidden" id="sheetInviteBtn">📞 Invite partner — no code needed</button>
+    <p class="hidden" id="sheetInviteStatus" style="color:var(--champ);font-weight:600"></p>
     <button class="btn champ" id="copyLinkBtn">Copy invite link</button>
     <button class="btn ghost" id="copyCodeBtn">Copy code</button>
     <button class="btn ghost" id="closeSheetBtn">Close</button>
@@ -289,7 +344,8 @@ input{font:inherit}
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 <script>
 "use strict";
-/* RimRin web — protocol-compatible with the Android app (Perfect Sync).
+/* RimRin web v1.8.0 — protocol-compatible with the Android app (Perfect Sync,
+   saved partner + ringing invite + presence fix; see below).
    Data channel: LiveKit reliable, topic "rimrin", JSON RimMessage
    {kind,text,emoji,action,positionMs,playing,fileName,value,fromName,
     version,sharing,sessionId,fileSize,offset,mime,streamKey,durationMs,
@@ -302,7 +358,7 @@ input{font:inherit}
    pause/play/seek-requests with actor+reason+sentAtMs; the host applies
    and broadcasts the ack sync with the same actor/reason and a new seq.
    Legacy action/playing fields are kept for old peers. */
-const VERSION_CODE = 170, VERSION_NAME = "1.7.0";
+const VERSION_CODE = 180, VERSION_NAME = "1.8.0";
 const PART_SIZE = 1024 * 1024, INITIAL_BUFFER = 6 * 1024 * 1024, WORKERS = 4;
 const $ = (id) => document.getElementById(id);
 const BASE = "https://rimrin-token.saifuddin-chowdhury-bbs.workers.dev";
@@ -332,8 +388,50 @@ $("editName").onclick = () => {
   }
 };
 
+/* ---------- saved partner (v1.8.0, WhatsApp-like) ----------
+   After the partner first joins, name + room code are saved.
+   Home then offers Chat / Voice call / Watch together straight
+   into the saved room — no code entry or sharing. Chat history
+   already persists per room code in localStorage. */
+function savedPartner() {
+  const name = localStorage.getItem("rimrin_partner_name") || "";
+  const code = localStorage.getItem("rimrin_partner_room") || "";
+  return name && /^[A-Z0-9]{6}$/.test(code) ? { name: name, code: code } : null;
+}
+function savePartner(name) {
+  const n = (name || "").trim();
+  if (!n || n.indexOf("u-") === 0 || n === myName || !roomCode) return;
+  localStorage.setItem("rimrin_partner_name", n);
+  localStorage.setItem("rimrin_partner_room", roomCode);
+  renderPartnerCard();
+}
+function renderPartnerCard() {
+  const sp = savedPartner();
+  $("partnerCard").classList.toggle("hidden", !sp);
+  if (sp) {
+    $("partnerCardName").textContent = sp.name;
+    $("partnerAvatar").textContent = sp.name.trim().charAt(0).toUpperCase() || "?";
+  }
+}
+$("partnerChatBtn").onclick = () => { const sp = savedPartner(); if (sp) joinRoom(sp.code, "chat"); };
+$("partnerVoiceBtn").onclick = () => { const sp = savedPartner(); if (sp) joinRoom(sp.code, "voice"); };
+$("partnerWatchBtn").onclick = () => { const sp = savedPartner(); if (sp) joinRoom(sp.code, "watch"); };
+$("forgetPartnerBtn").onclick = () => {
+  localStorage.removeItem("rimrin_partner_name");
+  localStorage.removeItem("rimrin_partner_room");
+  renderPartnerCard();
+};
+renderPartnerCard();
+
 /* ---------- state ---------- */
 let room = null, roomCode = "", partnerName = null;
+/* v1.8.0 saved partner / presence / invite state */
+let roomEntry = "watch"; // watch | chat (chat-focused) | voice (voice ON)
+let connected = false, lastPartnerSeen = 0;
+let presenceTimer = null, presenceTick = 0;
+let incomingInvite = null, incomingCountdown = null;
+let handledInviteId = localStorage.getItem("rimrin_handled_invite") || "";
+let hostInviteId = null, hostInviteTimer = null, inviting = false;
 let streamRole = "none"; // streamer | receiver | live-host | live-receiver | none
 let pendingFile = null, liveTracks = [], liveObjectUrl = "";
 let livePositionMs = 0, liveDurationMs = 0, livePlaying = false;
@@ -613,7 +711,9 @@ function sendLiveOffer() {
   });
 }
 function sendHello(ack) {
-  send({ kind: "hello", action: ack ? "ack" : "hello" });
+  /* Hello carries my name: receiving one proves presence and
+     saves the sender as the saved partner (v1.8.0). */
+  send({ kind: "hello", action: ack ? "ack" : "hello", fromName: myName });
 }
 function sendOffer() {
   send({
@@ -702,7 +802,8 @@ $("joinBtn").onclick = () => {
 };
 $("joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") $("joinBtn").click(); });
 
-async function joinRoom(code) {
+async function joinRoom(code, entry) {
+  roomEntry = entry || "watch";
   $("homeError").textContent = "";
   $("createBtn").disabled = true; $("joinBtn").disabled = true;
   try {
@@ -715,50 +816,135 @@ async function joinRoom(code) {
     if (!res.ok || !data.token) throw new Error(data.error || ("Token server error " + res.status));
 
     roomCode = code;
+    partnerName = null; lastPartnerSeen = 0; connected = false;
     const LK = window.LivekitClient;
     room = new LK.Room({ adaptiveStream: true, dynacast: true });
     wireRoomEvents(LK);
     await room.connect(data.url, data.token, { autoSubscribe: true });
+    connected = true;
 
     $("home").classList.add("hidden");
     $("room").classList.remove("hidden");
     history.replaceState(null, "", "?room=" + code);
-    $("connPill").textContent = "HD · Synced";
     $("waitCode").textContent = code;
     loadChat();
+    applyChatFocus();
+    /* Presence: scan who is already here (join-order race fix),
+       then hello so the partner can do the same. */
+    rescanPresence();
     updatePartnerLine();
     sendHello(false);
+    startPresenceTimer();
+    if (roomEntry === "voice") {
+      banner("Voice call — connecting voice…");
+      await setVoice(true);
+    }
+    if (roomEntry === "chat") $("chatInput").focus();
   } catch (e) {
     $("homeError").textContent = "Could not join the room: " + (e.message || e);
+    connected = false;
     if (room) { try { room.disconnect(); } catch (err) {} room = null; }
   } finally {
     $("createBtn").disabled = false; $("joinBtn").disabled = false;
   }
 }
+/* Presence (v1.8.0 fix): partnerName is maintained by rescanning
+   the authoritative room.remoteParticipants on Connected/
+   Reconnected, join/leave, every data message, and every 2s,
+   plus a 5s hello heartbeat carrying the name. Waiting shows
+   only when a connected scan truly finds nobody. */
+function notePartnerPresent(name) {
+  const n = (name || "").trim();
+  if (n && n !== myName) {
+    partnerName = n;
+    lastPartnerSeen = Date.now();
+    savePartner(n);
+  }
+  updatePartnerLine();
+}
+function rescanPresence(forceClear) {
+  if (!room) return;
+  let remote = null;
+  try {
+    const values = room.remoteParticipants
+      ? Array.from(room.remoteParticipants.values()) : [];
+    remote = values[0] || null;
+  } catch (e) {}
+  if (remote) {
+    notePartnerPresent(remote.name || remote.identity);
+  } else if (forceClear ||
+      (connected && Date.now() - lastPartnerSeen > 6000)) {
+    partnerName = null;
+    updatePartnerLine();
+  } else {
+    updatePartnerLine();
+  }
+}
+function startPresenceTimer() {
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTick = 0;
+  presenceTimer = setInterval(() => {
+    rescanPresence();
+    presenceTick++;
+    if (presenceTick % 3 === 0 && connected) sendHello(false);
+  }, 2000);
+}
+function applyChatFocus() {
+  $("room").classList.toggle("chatFocus", roomEntry === "chat");
+  updatePartnerLine();
+}
+function setRoomEntry(entry) { roomEntry = entry; applyChatFocus(); }
+$("chatWatchBtn").onclick = () => setRoomEntry("watch");
 function updatePartnerLine() {
   const has = partnerName != null;
   $("partnerLine").textContent = has
-    ? partnerName + " is here"
-    : "Waiting for partner · code " + roomCode;
-  $("waitBar").classList.toggle("hidden", has);
+    ? partnerName + " is joined and with you"
+    : connected ? "Waiting for partner · code " + roomCode
+    : "Connecting…";
+  /* Waiting bar only when truly alone in a connected room. */
+  $("waitBar").classList.toggle("hidden", has || !connected);
+  if (connected) $("connPill").textContent = has ? "HD · Synced" : "Connected";
+  const sp = savedPartner();
+  $("invitePartnerBtn").classList.toggle("hidden", !sp);
+  if (sp) $("invitePartnerBtn").textContent = "📞 Invite " + sp.name;
+  $("sheetInviteBtn").classList.toggle("hidden", !sp);
+  if (sp) $("sheetInviteBtn").textContent = "📞 Invite " + sp.name + " — no code needed";
+  $("chatPartnerName").textContent =
+    partnerName || (sp ? sp.name : "Partner");
+  $("chatPresence").textContent = has
+    ? partnerName + " is joined and with you"
+    : connected ? "Waiting for partner to open RimRin…"
+    : "Connecting…";
 }
-$("leaveBtn").onclick = async () => {
+async function leaveRoom() {
   stopStream(true);
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (readyTimer) clearInterval(readyTimer);
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  if (hostInviteTimer) { clearInterval(hostInviteTimer); hostInviteTimer = null; }
+  inviting = false; hostInviteId = null;
+  setInviteStatus("");
   if (room) { try { await room.disconnect(); } catch (e) {} room = null; }
-  partnerName = null;
+  partnerName = null; connected = false; roomEntry = "watch";
+  voiceOn = false;
+  $("voiceBtn").classList.remove("on");
+  $("voiceBtn").textContent = "Voice";
+  $("voiceNote").textContent =
+    "Voice Mode OFF — only the video audio is streaming";
   $("room").classList.add("hidden");
+  $("room").classList.remove("chatFocus");
   $("home").classList.remove("hidden");
   history.replaceState(null, "", location.pathname);
-};
+  renderPartnerCard();
+}
+$("leaveBtn").onclick = leaveRoom;
 
 function wireRoomEvents(LK) {
   const E = LK.RoomEvent;
   room.on(E.ParticipantConnected, (p) => {
-    partnerName = p.name || p.identity;
-    updatePartnerLine();
-    banner("Partner joined");
+    notePartnerPresent(p.name || p.identity);
+    rescanPresence();
+    banner((partnerName || "Partner") + " is joined and with you");
     setTimeout(() => banner(null), 3000);
     sendHello(false);
     // Partner joined after I started alone: re-offer so we start together.
@@ -775,13 +961,25 @@ function wireRoomEvents(LK) {
     }
   });
   room.on(E.ParticipantDisconnected, () => {
-    partnerName = null;
-    updatePartnerLine();
-    banner("Partner left — room stays open, re-invite anytime");
+    rescanPresence(true);
+    if (!partnerName) {
+      banner("Partner left — room stays open, re-invite anytime");
+    }
   });
-  room.on(E.Reconnecting, () => { $("connPill").textContent = "Reconnecting…"; });
-  room.on(E.Reconnected, () => { $("connPill").textContent = "HD · Synced"; sendHello(false); });
-  room.on(E.Disconnected, () => { $("connPill").textContent = "Disconnected"; });
+  if (E.Connected) room.on(E.Connected, () => {
+    connected = true; rescanPresence(); sendHello(false);
+  });
+  room.on(E.Reconnecting, () => {
+    connected = false; $("connPill").textContent = "Reconnecting…";
+  });
+  room.on(E.Reconnected, () => {
+    connected = true; rescanPresence(); updatePartnerLine(); sendHello(false);
+  });
+  room.on(E.Disconnected, () => {
+    connected = false; partnerName = null;
+    $("connPill").textContent = "Disconnected";
+    updatePartnerLine();
+  });
   /* Net-slow (live receiver): remote track muted or connection quality
      poor/lost means the partner side is struggling — say so honestly. */
   if (E.TrackMuted) room.on(E.TrackMuted, (publication, participant) => {
@@ -806,7 +1004,7 @@ function wireRoomEvents(LK) {
     if (topic && topic !== "rimrin") return;
     let msg;
     try { msg = JSON.parse(new TextDecoder().decode(payload)); } catch (e) { return; }
-    onMessage(msg);
+    onMessage(msg, participant);
   });
   room.on(E.TrackSubscribed, (track, publication, participant) => {
     if (track.kind === LK.Track.Kind.Audio) {
@@ -814,6 +1012,8 @@ function wireRoomEvents(LK) {
       el.style.display = "none";
       document.body.appendChild(el);
     } else if (track.kind === LK.Track.Kind.Video) {
+      if (participant) notePartnerPresent(participant.name || participant.identity);
+      if (roomEntry === "chat") setRoomEntry("watch");
       // Partner live file / screen share — show it clean in the
       // player area. Live fills 16:9 (crop capture edges); screen
       // share fits the whole screen.
@@ -1195,11 +1395,19 @@ function applySync(msg) {
 }
 
 /* ---------- incoming protocol messages ---------- */
-function onMessage(msg) {
+function onMessage(msg, participant) {
+  /* Presence: any data from the partner proves they are here. */
+  const wasPresent = partnerName != null;
+  if (msg.fromName) notePartnerPresent(msg.fromName);
+  else if (participant) notePartnerPresent(participant.name || participant.identity);
+  else rescanPresence();
   switch (msg.kind) {
     case "hello":
       if (msg.version && msg.version < VERSION_CODE) {
         banner("Partner app is old version — ask them to update to RimRin " + VERSION_NAME);
+      } else if (!wasPresent && partnerName) {
+        banner(partnerName + " is joined and with you");
+        setTimeout(() => banner(null), 3000);
       }
       if (msg.action !== "ack") sendHello(true);
       break;
@@ -1355,6 +1563,7 @@ $("stopBtn").onclick = () => {
 };
 
 function startLiveReceiving(msg) {
+  if (roomEntry === "chat") setRoomEntry("watch");
   stopStream(false);
   streamRole = "live-receiver";
   activeSession = msg.sessionId;
@@ -1714,6 +1923,7 @@ async function startStreaming(file) {
 
 /* ---------- Watch File: receive ---------- */
 function startReceiving(msg) {
+  if (roomEntry === "chat") setRoomEntry("watch");
   stopStream(false);
   activeSession = msg.sessionId;
   streamRole = "receiver";
@@ -1921,11 +2131,11 @@ setInterval(() => {
 }, 250);
 
 /* ---------- Voice Mode ---------- */
-$("voiceBtn").onclick = async () => {
-  if (!room) return;
+async function setVoice(on) {
+  if (!room) return false;
   try {
-    voiceOn = !voiceOn;
-    await room.localParticipant.setMicrophoneEnabled(voiceOn);
+    await room.localParticipant.setMicrophoneEnabled(on);
+    voiceOn = on;
     $("voiceBtn").classList.toggle("on", voiceOn);
     $("voiceBtn").textContent = voiceOn ? "Voice ON" : "Voice";
     video.volume = voiceOn ? 0.25 : 1;
@@ -1933,16 +2143,23 @@ $("voiceBtn").onclick = async () => {
     $("voiceNote").textContent = voiceOn
       ? "Voice Mode ON — you can talk, movie volume lowered"
       : "Voice Mode OFF — only the video audio is streaming";
+    if (voiceOn) banner(null);
+    return true;
   } catch (e) {
     voiceOn = false;
+    $("voiceBtn").classList.remove("on");
+    $("voiceBtn").textContent = "Voice";
     banner("Microphone permission needed for Voice Mode.");
+    return false;
   }
-};
+}
+$("voiceBtn").onclick = () => setVoice(!voiceOn);
 
 /* ---------- Invite ---------- */
 function inviteLink() { return location.origin + location.pathname + "?room=" + roomCode; }
 function openInvite() {
   $("inviteCode").textContent = roomCode;
+  updatePartnerLine();
   $("inviteSheet").classList.remove("hidden");
 }
 $("shareBtn").onclick = openInvite;
@@ -1962,6 +2179,167 @@ async function copyText(text, btn, label) {
 }
 $("copyLinkBtn").onclick = (e) => copyText(inviteLink(), e.currentTarget, "Copy invite link");
 $("copyCodeBtn").onclick = (e) => copyText(roomCode, e.currentTarget, "Copy code");
+
+/* ---------- Saved-partner invite (v1.8.0) ----------
+   Call-like ringing invite via Worker + D1 (free): POST /invite
+   rings the saved channel (saved room code both sides share) for
+   60s, GET /invite?channel=CODE polls, POST /invite/respond
+   accepts/declines. This page polls every 3s while open (home or
+   room) and pops up Join/Decline; Join goes straight into the
+   host's room, no code typing. No background push on web either:
+   the tab must be open; the partner card always works. */
+function setInviteStatus(text) {
+  const el = $("inviteStatus"), sheet = $("sheetInviteStatus");
+  el.textContent = text || "";
+  el.classList.toggle("hidden", !text);
+  sheet.textContent = text || "";
+  sheet.classList.toggle("hidden", !text);
+}
+async function inviteFetch(path, body) {
+  const res = await fetch(BASE + path, body ? {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  } : { method: "GET" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("Invite error " + res.status));
+  return data;
+}
+async function invitePartner() {
+  const sp = savedPartner();
+  if (!sp || !roomCode || inviting) return;
+  inviting = true;
+  setInviteStatus("Sending invite to " + sp.name + "…");
+  try {
+    const data = await inviteFetch("/invite", {
+      channel: sp.code, room: roomCode,
+      fromName: myName, fromId: userId, entry: "watch",
+    });
+    const sent = data.invite;
+    hostInviteId = sent.id;
+    setInviteStatus("Invite sent · ringing " + sp.name + "…");
+    const deadline = Math.max(sent.expiresAtMs || 0, Date.now() + 60000);
+    if (hostInviteTimer) clearInterval(hostInviteTimer);
+    hostInviteTimer = setInterval(async () => {
+      if (partnerName) {
+        setInviteStatus(sp.name + " accepted — " + partnerName +
+          " is joined and with you");
+        clearInterval(hostInviteTimer); hostInviteTimer = null;
+        inviting = false;
+        return;
+      }
+      if (Date.now() > deadline + 5000) {
+        setInviteStatus("Invite expired — " + sp.name +
+          " did not answer in 60s");
+        clearInterval(hostInviteTimer); hostInviteTimer = null;
+        inviting = false;
+        return;
+      }
+      try {
+        const cur = (await inviteFetch(
+          "/invite?channel=" + sp.code)).invite;
+        if (!cur || cur.id !== hostInviteId) return;
+        if (cur.status === "accepted") {
+          setInviteStatus(sp.name + " accepted your invite — joining…");
+          banner(sp.name + " accepted your invite — joining…");
+        } else if (cur.status === "declined") {
+          setInviteStatus(sp.name + " declined the invite");
+          banner(sp.name + " declined the invite");
+          clearInterval(hostInviteTimer); hostInviteTimer = null;
+          inviting = false;
+        } else if (cur.status === "expired") {
+          setInviteStatus("Invite expired — " + sp.name +
+            " did not answer in 60s");
+          clearInterval(hostInviteTimer); hostInviteTimer = null;
+          inviting = false;
+        } else {
+          const left = Math.max(0,
+            Math.round((deadline - Date.now()) / 1000));
+          setInviteStatus("Invite sent · ringing " + sp.name + "… " +
+            left + "s");
+        }
+      } catch (e) {}
+    }, 2000);
+  } catch (e) {
+    setInviteStatus("Invite could not be sent — check connection and try again");
+    inviting = false;
+  }
+}
+$("invitePartnerBtn").onclick = invitePartner;
+$("sheetInviteBtn").onclick = invitePartner;
+
+function hideIncomingInvite() {
+  incomingInvite = null;
+  if (incomingCountdown) { clearInterval(incomingCountdown); incomingCountdown = null; }
+  $("incomingInviteSheet").classList.add("hidden");
+}
+function showIncomingInvite(invite) {
+  if (incomingInvite && incomingInvite.id === invite.id) return;
+  incomingInvite = invite;
+  const from = invite.fromName || "Your partner";
+  $("incomingTitle").textContent = "📞 " + from + " is inviting you";
+  const tick = () => {
+    const left = Math.round((invite.expiresAtMs - Date.now()) / 1000);
+    if (left <= 0) {
+      handledInviteId = invite.id;
+      localStorage.setItem("rimrin_handled_invite", handledInviteId);
+      hideIncomingInvite();
+      return;
+    }
+    $("incomingText").textContent = "Join " + from +
+      " in RimRin now? No code needed. Invite expires in " + left + "s.";
+  };
+  tick();
+  $("incomingInviteSheet").classList.remove("hidden");
+  if (incomingCountdown) clearInterval(incomingCountdown);
+  incomingCountdown = setInterval(tick, 500);
+}
+async function respondInvite(invite, status) {
+  try {
+    await inviteFetch("/invite/respond", {
+      channel: invite.channel, id: invite.id, status: status,
+    });
+  } catch (e) {}
+}
+$("incomingJoinBtn").onclick = async () => {
+  const invite = incomingInvite;
+  if (!invite) return;
+  handledInviteId = invite.id;
+  localStorage.setItem("rimrin_handled_invite", handledInviteId);
+  hideIncomingInvite();
+  await respondInvite(invite, "accepted");
+  if (room) await leaveRoom();
+  joinRoom(invite.room, invite.entry || "watch");
+};
+$("incomingDeclineBtn").onclick = async () => {
+  const invite = incomingInvite;
+  if (!invite) return;
+  handledInviteId = invite.id;
+  localStorage.setItem("rimrin_handled_invite", handledInviteId);
+  hideIncomingInvite();
+  await respondInvite(invite, "declined");
+};
+async function pollIncomingInvite() {
+  const sp = savedPartner();
+  if (!sp) { if (incomingInvite) hideIncomingInvite(); return; }
+  try {
+    const invite = (await inviteFetch(
+      "/invite?channel=" + sp.code)).invite;
+    const now = Date.now();
+    const inThatRoom = room && invite && roomCode === invite.room;
+    if (invite && invite.status === "ringing" &&
+        invite.fromId !== userId && invite.id !== handledInviteId &&
+        invite.expiresAtMs > now && !inThatRoom) {
+      showIncomingInvite(invite);
+    } else if (incomingInvite &&
+        (!invite || invite.id !== incomingInvite.id ||
+         invite.status !== "ringing" || invite.expiresAtMs <= now)) {
+      hideIncomingInvite();
+    }
+  } catch (e) {}
+}
+setInterval(pollIncomingInvite, 3000);
+pollIncomingInvite();
 
 /* Deep link ?room=CODE */
 const preRoom = new URLSearchParams(location.search).get("room");
