@@ -226,7 +226,7 @@ input{font:inherit}
     <button class="btn champ" id="pickBtn">Pick video file</button>
     <button class="btn ghost" id="stopBtn">Stop video</button>
   </div>
-  <div class="note">Picking a file here uses Cloud backup (Original quality). For instant Live with no buffering, pick the file from the Android app — it plays here clean, quality adapts to your net.</div>
+  <div class="note">Live streams instantly with no upload wait — quality adapts to your net instead of buffering. Cloud backup uploads first (Original quality).</div>
   <input type="file" id="fileInput" accept="video/*,.mkv,.mp4,.mov,.webm" class="hidden">
 
   <div class="chat" id="chat"></div>
@@ -237,6 +237,18 @@ input{font:inherit}
     <button class="voiceBtn" id="voiceBtn">Voice</button>
     <input id="chatInput" placeholder="Message" autocomplete="off">
     <button class="sendBtn" id="sendBtn">Send</button>
+  </div>
+</div>
+
+<!-- Mode sheet: Live (default) / Cloud backup -->
+<div class="sheet hidden" id="modeSheet">
+  <div class="sheetCard">
+    <h3>How do you want to play?</h3>
+    <p id="modeFileName"></p>
+    <button class="btn champ" id="liveModeBtn">● Live — instant, no buffering</button>
+    <button class="btn ghost" id="cloudModeBtn">Cloud backup — upload first</button>
+    <button class="btn ghost" id="cancelModeBtn">Cancel</button>
+    <p style="margin:4px 0 0">Live quality adapts to the weaker net. Keep this tab open and visible while hosting.</p>
   </div>
 </div>
 
@@ -291,7 +303,8 @@ $("editName").onclick = () => {
 
 /* ---------- state ---------- */
 let room = null, roomCode = "", partnerName = null;
-let streamRole = "none"; // streamer | receiver | live-receiver | none
+let streamRole = "none"; // streamer | receiver | live-host | live-receiver | none
+let pendingFile = null, liveTracks = [], liveObjectUrl = "";
 let livePositionMs = 0, liveDurationMs = 0, livePlaying = false;
 let activeSession = 0, cloudKey = "", cloudFileSize = 0, uploadedBytes = 0;
 let fileName = "", initialReady = false, playbackStarted = false;
@@ -343,6 +356,17 @@ function sendSync(action) {
     positionMs: Math.round((video.currentTime || 0) * 1000),
     playing: !video.paused && !video.ended,
     fileName: fileName, sessionId: activeSession, offset: uploadedBytes,
+    value: streamRole.indexOf("live") === 0 ? "live" : "cloud",
+    durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0,
+  });
+}
+function sendLiveOffer() {
+  send({
+    kind: "live-offer", sessionId: activeSession, fileName: fileName,
+    sharing: true,
+    positionMs: Math.round((video.currentTime || 0) * 1000),
+    playing: !video.paused && !video.ended,
+    durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0,
   });
 }
 function sendHello(ack) {
@@ -490,6 +514,10 @@ function wireRoomEvents(LK) {
     setTimeout(() => banner(null), 3000);
     sendHello(false);
     // Partner joined after I started alone: re-offer so we start together.
+    if (streamRole === "live-host" && sharing) {
+      sendLiveOffer();
+      sendSync("heartbeat");
+    }
     if (streamRole === "streamer" && initialReady && cloudKey) {
       partnerReady = false;
       playbackStarted = false;
@@ -546,6 +574,8 @@ function wireRoomEvents(LK) {
   });
 }
 function chipText() {
+  if (streamRole === "live-host") return "● LIVE · You are hosting";
+  if (streamRole === "live-receiver") return "● LIVE · quality adapts";
   return streamRole === "streamer" ? "● Streaming to partner" : "● Live from host";
 }
 
@@ -638,23 +668,28 @@ function onMessage(msg) {
       }
       break;
     case "state":
-      if (msg.action === "buffering" && streamRole !== "none") {
+      if (msg.action === "buffering" &&
+          (streamRole === "streamer" || streamRole === "receiver")) {
         partnerBuffering = true;
         wasPlayingBeforeBuffer = !video.paused;
         if (!video.paused) { suppressPlayerEvents = true; video.pause();
           setTimeout(() => { suppressPlayerEvents = false; }, 60); }
         if (streamRole === "streamer") sendSync("pause");
-      } else if (msg.action === "ready" && streamRole !== "none") {
+      } else if (msg.action === "ready" &&
+          (streamRole === "streamer" || streamRole === "receiver")) {
         partnerBuffering = false;
         if (wasPlayingBeforeBuffer) {
           video.play().catch(() => {});
           if (streamRole === "streamer") sendSync("play");
         }
-      } else if (msg.action === "play-request" && streamRole === "streamer") {
+      } else if (msg.action === "play-request" &&
+          (streamRole === "streamer" || streamRole === "live-host")) {
         video.play().catch(() => {}); sendSync("play");
-      } else if (msg.action === "pause-request" && streamRole === "streamer") {
+      } else if (msg.action === "pause-request" &&
+          (streamRole === "streamer" || streamRole === "live-host")) {
         video.pause(); sendSync("pause");
-      } else if (msg.action === "seek-request" && streamRole === "streamer") {
+      } else if (msg.action === "seek-request" &&
+          (streamRole === "streamer" || streamRole === "live-host")) {
         video.currentTime = (msg.positionMs || 0) / 1000;
         sendSync("seek");
       }
@@ -662,12 +697,34 @@ function onMessage(msg) {
   }
 }
 
-/* ---------- Watch File: upload (streamer) ---------- */
+/* ---------- Watch File: pick -> Live (default) / Cloud backup ---------- */
 $("pickBtn").onclick = () => $("fileInput").click();
 $("fileInput").addEventListener("change", () => {
   const f = $("fileInput").files[0];
   $("fileInput").value = "";
+  if (!f) return;
+  pendingFile = f;
+  $("modeFileName").textContent = f.name;
+  $("modeSheet").classList.remove("hidden");
+  $("liveModeBtn").focus();
+});
+function closeModeSheet() {
+  $("modeSheet").classList.add("hidden");
+  pendingFile = null;
+}
+$("liveModeBtn").onclick = () => {
+  const f = pendingFile;
+  closeModeSheet();
+  if (f) startLiveHosting(f);
+};
+$("cloudModeBtn").onclick = () => {
+  const f = pendingFile;
+  closeModeSheet();
   if (f) startStreaming(f);
+};
+$("cancelModeBtn").onclick = closeModeSheet;
+$("modeSheet").addEventListener("click", (e) => {
+  if (e.target === $("modeSheet")) closeModeSheet();
 });
 $("stopBtn").onclick = () => {
   stopStream(true);
@@ -699,9 +756,24 @@ function startLiveReceiving(msg) {
 }
 function stopStream(sendStop) {
   if (sendStop && activeSession) {
-    send({ kind: streamRole === "live-receiver" ? "live-stop" : "file-stop",
+    send({ kind: streamRole.indexOf("live") === 0 ? "live-stop" : "file-stop",
       sessionId: activeSession });
   }
+  // Live host: unpublish captured tracks (takeover/stop/leave).
+  if (liveTracks.length) {
+    const tracks = liveTracks;
+    liveTracks = [];
+    tracks.forEach((t) => {
+      if (room) {
+        try {
+          Promise.resolve(room.localParticipant.unpublishTrack(t, true))
+            .catch(() => {});
+        } catch (e) {}
+      }
+      try { t.stop(); } catch (e) {}
+    });
+  }
+  if (streamRole === "live-host") sharing = false;
   shareVideo.classList.remove("liveFill");
   if (streamRole === "live-receiver") shareVideo.classList.add("hidden");
   if (uploadCancel) { uploadCancel.cancelled = true; uploadCancel = null; }
@@ -716,7 +788,154 @@ function stopStream(sendStop) {
   suppressPlayerEvents = true;
   video.pause(); video.removeAttribute("src"); video.load();
   setTimeout(() => { suppressPlayerEvents = false; }, 60);
+  if (liveObjectUrl) { URL.revokeObjectURL(liveObjectUrl); liveObjectUrl = ""; }
   progress(null); chip(null);
+}
+
+/* ---------- Watch File: LIVE hosting (web) ----------
+   Play the file locally and publish the element's captureStream()
+   as a LiveKit screen-share track — like Android v1.5 Live, the
+   quality adapts to the weaker net instead of buffering, and
+   there is no upload wait. */
+function captureStreamOf(el) {
+  const fn = el.captureStream || el.mozCaptureStream;
+  return fn ? fn.call(el, 30) : null;
+}
+async function startLiveHosting(file) {
+  if (!room) return;
+  if (!(video.captureStream || video.mozCaptureStream)) {
+    banner("Live is not supported in this browser (e.g. Safari) — using Cloud backup instead.");
+    startStreaming(file);
+    return;
+  }
+  stopStream(true);
+  const session = Date.now();
+  activeSession = session;
+  streamRole = "live-host";
+  fileName = file.name;
+  playbackStarted = true;
+  banner(null);
+  progress(null);
+  status("● LIVE — starting…", fileName);
+  chip("● LIVE · You are hosting");
+  const published = [];
+  liveObjectUrl = URL.createObjectURL(file);
+  suppressPlayerEvents = true;
+  video.src = liveObjectUrl;
+  video.volume = voiceOn ? 0.25 : 1;
+  video.load();
+  $("placeholder").classList.add("hidden");
+  shareVideo.classList.add("hidden");
+  video.classList.remove("hidden");
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("browser could not read this file")), 15000);
+      video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error("browser can't play this format (try MP4/WebM, or Cloud backup)"));
+      };
+    });
+    if (activeSession !== session || streamRole !== "live-host") return;
+    video.onloadedmetadata = null; video.onerror = null;
+    await video.play().catch(() => {
+      banner("Tap play on the video — browser blocked autoplay. Partner sees it once it plays.");
+    });
+    const stream = captureStreamOf(video);
+    if (!stream) throw new Error("captureStream unavailable in this browser");
+    const LK = window.LivekitClient;
+    const videoTrack = stream.getVideoTracks()[0];
+    const audioTrack = stream.getAudioTracks()[0];
+    if (!videoTrack) throw new Error("no video track in this file");
+    try { videoTrack.contentHint = "motion"; } catch (e) {}
+    // Simulcast layers below the source height (Android: 1080/720/360,
+    // 3.5 Mbps main). Weak net drops a layer instead of buffering.
+    const srcH = video.videoHeight || 720;
+    const layers = [];
+    if (LK.VideoPresets) {
+      if (srcH > 720) layers.push(LK.VideoPresets.h720);
+      if (srcH > 360) layers.push(LK.VideoPresets.h360);
+    }
+    const encoding = {
+      maxBitrate: srcH > 720 ? 3500000 : srcH > 480 ? 2000000 : 1000000,
+      maxFramerate: 30,
+    };
+    await room.localParticipant.publishTrack(videoTrack, {
+      name: "rimrin-live",
+      source: LK.Track.Source.ScreenShare,
+      simulcast: layers.length > 0,
+      videoEncoding: encoding,
+      screenShareEncoding: encoding,
+      videoSimulcastLayers: layers,
+      screenShareSimulcastLayers: layers,
+      degradationPreference: "maintain-framerate",
+    });
+    liveTracks.push(videoTrack); published.push(videoTrack);
+    if (audioTrack) {
+      const preset = LK.AudioPresets &&
+        (LK.AudioPresets.musicHighQualityStereo || LK.AudioPresets.musicStereo ||
+         LK.AudioPresets.music);
+      await room.localParticipant.publishTrack(audioTrack, {
+        name: "rimrin-live-audio",
+        source: LK.Track.Source.ScreenShareAudio,
+        audioPreset: preset,
+        forceStereo: true,
+      });
+      liveTracks.push(audioTrack); published.push(audioTrack);
+    }
+    if (activeSession !== session || streamRole !== "live-host") {
+      // Stopped/taken over while publishing: drop only my tracks,
+      // never the newer session.
+      published.forEach((t) => {
+        try {
+          Promise.resolve(room.localParticipant.unpublishTrack(t, true))
+            .catch(() => {});
+        } catch (e) {}
+        try { t.stop(); } catch (e) {}
+      });
+      return;
+    }
+    sharing = true;
+    status("● LIVE — streaming to partner, quality adapts to net", fileName);
+    sendLiveOffer();
+    sendSync(video.paused ? "pause" : "play");
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+      if (streamRole === "live-host") sendSync("heartbeat");
+    }, 2000);
+    videoTrack.onended = () => {
+      if (streamRole === "live-host" && activeSession === session) {
+        banner("Live video track ended — pick the file again or use Cloud backup.");
+        stopStream(true);
+        status("Live stream stopped", "");
+        $("placeholder").classList.remove("hidden");
+      }
+    };
+  } catch (e) {
+    if (activeSession !== session) {
+      published.forEach((t) => {
+        if (room) {
+          try {
+            Promise.resolve(room.localParticipant.unpublishTrack(t, true))
+              .catch(() => {});
+          } catch (err) {}
+        }
+        try { t.stop(); } catch (err) {}
+      });
+      return;
+    }
+    banner("Live stream failed: " + (e.message || e));
+    status("Live stream failed: " + (e.message || e));
+    send({ kind: "file-error", sessionId: session, text: String(e.message || e) });
+    stopStream(true);
+    // Offer the same file via Cloud backup instead of a dead end.
+    pendingFile = file;
+    $("modeFileName").textContent = file.name;
+    $("modeSheet").classList.remove("hidden");
+  } finally {
+    setTimeout(() => { suppressPlayerEvents = false; }, 60);
+  }
 }
 
 function loadCloudPlayer(key) {
@@ -911,25 +1130,34 @@ function maybeStartPlayback() {
   }
 }
 
-/* Local controls: streamer is authority; receiver sends requests. */
+/* Local controls: host (cloud streamer / live host) is authority;
+   receiver sends requests. */
 video.addEventListener("play", () => {
   if (suppressPlayerEvents || streamRole === "none") return;
-  if (streamRole === "streamer") sendSync("play");
-  else send({ kind: "state", action: "play-request" });
+  if (streamRole === "streamer" || streamRole === "live-host") sendSync("play");
+  else if (streamRole === "receiver") send({ kind: "state", action: "play-request" });
 });
 video.addEventListener("pause", () => {
   if (suppressPlayerEvents || streamRole === "none" || video.ended) return;
-  if (streamRole === "streamer") sendSync("pause");
-  else send({ kind: "state", action: "pause-request" });
+  if (streamRole === "streamer" || streamRole === "live-host") sendSync("pause");
+  else if (streamRole === "receiver") send({ kind: "state", action: "pause-request" });
 });
 video.addEventListener("seeked", () => {
   if (suppressPlayerEvents || streamRole === "none") return;
   const posMs = Math.round(video.currentTime * 1000);
-  if (streamRole === "streamer") sendSync("seek");
-  else send({ kind: "state", action: "seek-request", positionMs: posMs });
+  if (streamRole === "streamer" || streamRole === "live-host") sendSync("seek");
+  else if (streamRole === "receiver") {
+    send({ kind: "state", action: "seek-request", positionMs: posMs });
+  }
+});
+video.addEventListener("ended", () => {
+  if (streamRole === "live-host") {
+    sendSync("pause");
+    status("● LIVE — video ended (pick another file or Stop)", fileName);
+  }
 });
 video.addEventListener("error", () => {
-  if (streamRole !== "none" && video.src) {
+  if ((streamRole === "streamer" || streamRole === "receiver") && video.src) {
     status("Buffering from cloud… (waiting for upload)");
   }
 });
@@ -943,6 +1171,7 @@ $("voiceBtn").onclick = async () => {
     $("voiceBtn").classList.toggle("on", voiceOn);
     $("voiceBtn").textContent = voiceOn ? "Voice ON" : "Voice";
     video.volume = voiceOn ? 0.25 : 1;
+    shareVideo.volume = voiceOn ? 0.25 : 1;
     $("voiceNote").textContent = voiceOn
       ? "Voice Mode ON — you can talk, movie volume lowered"
       : "Voice Mode OFF — only the video audio is streaming";
