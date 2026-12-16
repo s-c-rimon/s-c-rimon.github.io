@@ -350,7 +350,7 @@ input{font:inherit}
    pause/play/seek-requests with actor+reason+sentAtMs; the host applies
    and broadcasts the ack sync with the same actor/reason and a new seq.
    Legacy action/playing fields are kept for old peers. */
-const VERSION_CODE = 190, VERSION_NAME = "1.9.0";
+const VERSION_CODE = 200, VERSION_NAME = "2.0.0";
 const $ = (id) => document.getElementById(id);
 const BASE = "https://rimrin-token.saifuddin-chowdhury-bbs.workers.dev";
 
@@ -788,6 +788,7 @@ $("joinBtn").onclick = () => {
 $("joinCode").addEventListener("keydown", (e) => { if (e.key === "Enter") $("joinBtn").click(); });
 
 async function joinRoom(code, entry) {
+  keepScreenOn();
   roomEntry = entry || "watch";
   $("homeError").textContent = "";
   $("createBtn").disabled = true; $("joinBtn").disabled = true;
@@ -901,7 +902,19 @@ function updatePartnerLine() {
     : connected ? "Waiting for partner to open RimRin…"
     : "Connecting…";
 }
+let screenWakeLock = null;
+async function keepScreenOn() {
+  try { screenWakeLock = await navigator.wakeLock?.request("screen"); } catch (e) {}
+}
+function releaseScreenOn() {
+  try { screenWakeLock?.release(); } catch (e) {}
+  screenWakeLock = null;
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && room) keepScreenOn();
+});
 async function leaveRoom() {
+  releaseScreenOn();
   stopStream(true);
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (readyTimer) clearInterval(readyTimer);
