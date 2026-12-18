@@ -1,6 +1,1 @@
-{
-  "apkUrl": "https://s-c-rimon.github.io/usland/usland.apk",
-  "notes": "USLAND v1.4.0 \u2014 Chat Complete: profile picture, online + battery, typing, seen, reply, reactions, pin + reminder, edit/delete, search, heart rain, 30-second photo, voice note auto-delete, clear voice call, and Countdown (anniversary + birthdays). Permanent photo/file share removed to save storage.",
-  "versionCode": 140,
-  "versionName": "1.4.0"
-}
+{"apkUrl":"https://s-c-rimon.github.io/usland/usland.apk","notes":"USLAND v1.4.1 — Countdown: add your own custom countdown schedules (title + date, optional yearly repeat), shared with your partner, shown with anniversary + birthdays. Voice notes: tap ⬇ to save to Downloads/USLAND on your phone; the server copy now auto-deletes 24 hours after your partner listens (7 days if never listened), so online storage stays clear.","versionCode":141,"versionName":"1.4.1"}
