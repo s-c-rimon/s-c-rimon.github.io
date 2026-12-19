@@ -1,1 +1,6 @@
-{"apkUrl": "https://s-c-rimon.github.io/usland/usland.apk", "notes": "USLAND v1.6.0 \u2014 Games section: Truth & Dare (Sweet/Romantic/Deep) + This or That match game + Draw & Guess. Voice Call removed (app much lighter), Voice Note stays.", "versionCode": 160, "versionName": "1.6.0"}
+{
+  "apkUrl": "https://s-c-rimon.github.io/usland/usland.apk",
+  "notes": "USLAND v1.7.0 — Truth & Dare 600 + This or That 600, every card a unique topic, Sweet/Romantic/Deep, Male/Female select with gender-perfect Deep cards, English + Banglish toggle, and games inside chat (🎲 button). No repeats until a deck finishes.",
+  "versionCode": 170,
+  "versionName": "1.7.0"
+}
