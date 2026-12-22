@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USLAND — Your place, together.</title>
+<meta name="description" content="USLAND is a private couple app for chat, voice notes, live drawing, games, countdowns and little love moments. Download the Android app.">
+<meta property="og:title" content="USLAND — Your place, together.">
+<meta property="og:description" content="A private couple app for two. Chat, draw live, play together, count your days. Download for Android.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://s-c-rimon.github.io/usland/">
+<meta property="og:image" content="https://s-c-rimon.github.io/usland/logo.png">
+<meta name="theme-color" content="#07030f">
+<link rel="icon" type="image/png" href="logo.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--violet:#6D28D9;--pink:#F472B6;--ink:#f5f1ff;--muted:#b9aed6;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.13)}
+html{scroll-behavior:smooth}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#07030f;color:var(--ink);line-height:1.6;overflow-x:hidden}
+body::before,body::after{content:"";position:fixed;border-radius:50%;filter:blur(90px);z-index:0;pointer-events:none}
+body::before{width:55vw;height:55vw;min-width:320px;min-height:320px;background:rgba(109,40,217,.42);top:-18vw;left:-14vw}
+body::after{width:46vw;height:46vw;min-width:280px;min-height:280px;background:rgba(244,114,182,.26);bottom:-16vw;right:-12vw}
+.wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 22px}
+header{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand img.mark{width:38px;height:auto}
+.brand img.word{width:118px;height:auto}
+.btn{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(120deg,var(--violet),#9333ea 55%,var(--pink));color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:15px 30px;font-size:1.05rem;box-shadow:0 10px 34px rgba(147,51,234,.45);transition:transform .2s ease,box-shadow .2s ease}
+.btn:hover{transform:translateY(-2px);box-shadow:0 16px 42px rgba(244,114,182,.45)}
+.btn.small{padding:10px 20px;font-size:.95rem}
+.hero{text-align:center;padding:44px 0 30px;animation:rise .8s ease both}
+.hero img.logo{width:min(230px,58vw);height:auto;filter:drop-shadow(0 18px 44px rgba(147,51,234,.5))}
+.hero img.wordmark{width:min(330px,78vw);height:auto;margin-top:6px}
+.tagline{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:clamp(1.5rem,4.5vw,2.3rem);margin-top:14px}
+.intro{color:var(--muted);max-width:620px;margin:16px auto 30px;font-size:1.06rem}
+.meta{color:var(--muted);font-size:.92rem;margin-top:14px}
+.meta b{color:var(--ink)}
+section{padding:44px 0}
+h2{font-size:clamp(1.6rem,4vw,2.2rem);text-align:center;letter-spacing:-.02em}
+h2 em{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:500;background:linear-gradient(90deg,#c4b5fd,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;color:var(--muted);max-width:560px;margin:10px auto 30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.card .ico{font-size:1.7rem;line-height:1}
+.card h3{margin:12px 0 6px;font-size:1.12rem}
+.card p{color:var(--muted);font-size:.97rem}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;text-align:center;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.step .n{width:42px;height:42px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,var(--violet),var(--pink))}
+.step h3{font-size:1.05rem;margin-bottom:6px}
+.step p{color:var(--muted);font-size:.95rem}
+.cta{text-align:center;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:44px 24px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.cta p{color:var(--muted);max-width:520px;margin:10px auto 26px}
+footer{text-align:center;padding:36px 0 44px;color:var(--muted);font-size:.92rem}
+footer .built{font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}
+footer img{width:190px;max-width:62vw;height:auto}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="brand" href="./" aria-label="USLAND home">
+    <img class="mark" src="logo.png" alt="">
+    <img class="word" src="wordmark.png" alt="USLAND">
+  </a>
+  <a class="btn small" href="https://s-c-rimon.github.io/usland/usland.apk" download>Download</a>
+</header>
+<main>
+  <div class="hero">
+    <img class="logo" src="logo.png" alt="USLAND logo">
+    <div><img class="wordmark" src="wordmark.png" alt="USLAND"></div>
+    <p class="tagline">Your place, together.</p>
+    <p class="intro">USLAND is a private couple app made for two — your chat, your drawings, your games and your little moments, all in one quiet place that belongs to just you both.</p>
+    <a class="btn" href="https://s-c-rimon.github.io/usland/usland.apk" download>⬇&nbsp; Download App</a>
+    <p class="meta"><b>v1.8.0</b> · Android · ~6.9 MB · Free</p>
+  </div>
+  <section aria-labelledby="features">
+    <h2 id="features">Made for <em>the two of you</em></h2>
+    <p class="sub">Everything inside the app is shared only between you and your partner.</p>
+    <div class="grid">
+      <article class="card"><div class="ico">💬</div><h3>Chat, softly</h3><p>Text, voice notes and 30-second view-once photos — with online status, typing, seen ticks, replies and reactions.</p></article>
+      <article class="card"><div class="ico">🎨</div><h3>Draw Together, live</h3><p>One board, two phones. Every stroke appears on your partner's screen as you draw — brush, shapes, text and colours.</p></article>
+      <article class="card"><div class="ico">🎲</div><h3>Games that feel real</h3><p>Truth &amp; Dare and This or That — 600 + 600 cards in English and Banglish, written the way couples actually talk.</p></article>
+      <article class="card"><div class="ico">💜</div><h3>Days &amp; Miss You</h3><p>Count your days together from the day it began, and tap Miss You whenever your heart says it first.</p></article>
+      <article class="card"><div class="ico">⏳</div><h3>Countdowns</h3><p>Your anniversary, both birthdays, and any date you add yourselves — always counting down together.</p></article>
+      <article class="card"><div class="ico">✨</div><h3>Bucket List, Firsts, About You</h3><p>Dreams to tick off, first moments to keep, and the little things about each other worth remembering.</p></article>
+    </div>
+  </section>
+  <section aria-labelledby="how">
+    <h2 id="how">Start in <em>three steps</em></h2>
+    <p class="sub">This page is only for downloading — everything happens inside the app.</p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Download &amp; install</h3><p>Tap Download App, then allow install when your phone asks.</p></div>
+      <div class="step"><div class="n">2</div><h3>Log in &amp; pick a username</h3><p>Sign in with Google and choose your own unique username.</p></div>
+      <div class="step"><div class="n">3</div><h3>Invite your partner</h3><p>Invite by username. When they accept, your couple dashboard unlocks for both of you.</p></div>
+    </div>
+  </section>
+  <section>
+    <div class="cta">
+      <h2>Your place is <em>waiting</em></h2>
+      <p>Download USLAND on both phones, pair with your partner, and make it yours.</p>
+      <a class="btn" href="https://s-c-rimon.github.io/usland/usland.apk" download>⬇&nbsp; Download App</a>
+      <p class="meta"><b>v1.8.0</b> · Android · ~6.9 MB</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <p class="built">Built by</p>
+  <img src="builtby.png" alt="S.C. RIMON">
+</footer>
+</div>
+</body>
+</html>
