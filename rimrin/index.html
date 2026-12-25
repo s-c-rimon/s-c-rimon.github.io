@@ -337,7 +337,6 @@ input{font:inherit}
    (no mode dialog, no quality choice, no upload, no cloud fallback;
    failure shows a banner with Retry live). Protocol-compatible with the
    Android app (Perfect Sync, saved partner + ringing invite + presence).
-   Receiving a legacy cloud stream from an old peer is still supported.
    Data channel: LiveKit reliable, topic "rimrin", JSON RimMessage
    {kind,text,emoji,action,positionMs,playing,fileName,value,fromName,
     version,sharing,sessionId,fileSize,offset,mime,streamKey,durationMs,
@@ -350,7 +349,7 @@ input{font:inherit}
    pause/play/seek-requests with actor+reason+sentAtMs; the host applies
    and broadcasts the ack sync with the same actor/reason and a new seq.
    Legacy action/playing fields are kept for old peers. */
-const VERSION_CODE = 220, VERSION_NAME = "2.2.0";
+const VERSION_CODE = 230, VERSION_NAME = "2.3.0";
 const $ = (id) => document.getElementById(id);
 const BASE = "https://rimrin-token.saifuddin-chowdhury-bbs.workers.dev";
 
@@ -423,15 +422,13 @@ let presenceTimer = null, presenceTick = 0;
 let incomingInvite = null, incomingCountdown = null;
 let handledInviteId = localStorage.getItem("rimrin_handled_invite") || "";
 let hostInviteId = null, hostInviteTimer = null, inviting = false;
-let streamRole = "none"; // streamer | receiver | live-host | live-receiver | none
+let streamRole = "none"; // live-host | live-receiver | none
 let liveTracks = [], liveObjectUrl = "";
 let livePositionMs = 0, liveDurationMs = 0, livePlaying = false;
-let activeSession = 0, cloudKey = "", cloudFileSize = 0, uploadedBytes = 0;
-let fileName = "", initialReady = false, playbackStarted = false;
-let partnerReady = false, readySent = false;
-let uploadAbort = null;
+let activeSession = 0;
+let fileName = "", playbackStarted = false;
 let voiceOn = false, sharing = false;
-let heartbeatTimer = null, readyTimer = null;
+let heartbeatTimer = null;
 let suppressPlayerEvents = false, suppressToken = 0;
 /* Perfect Sync state */
 let hostSeq = 0, lastAppliedSeq = 0;
@@ -453,7 +450,7 @@ function banner(text, retryFile) {
   if (retryFile) {
     const btn = document.createElement("button");
     btn.textContent = "Retry";
-    btn.onclick = () => { banner(null); startBufferHosting(retryFile); };
+    btn.onclick = () => { banner(null); startLiveHosting(retryFile); };
     b.appendChild(btn);
   }
   b.classList.remove("hidden");
@@ -474,8 +471,8 @@ function chip(text) {
   c.textContent = text;
   c.classList.remove("hidden");
 }
-function isHostRole() { return streamRole === "streamer" || streamRole === "live-host"; }
-function isReceiverRole() { return streamRole === "receiver" || streamRole === "live-receiver"; }
+function isHostRole() { return streamRole === "live-host"; }
+function isReceiverRole() { return streamRole === "live-receiver"; }
 function anyBuffering() { return localBuffering || remoteBuffering; }
 function setIntent(v) {
   intentPlaying = !!v;
@@ -549,10 +546,6 @@ function syncStatusRow() {
       ? "Partner net slow — video may freeze"
       : "● LIVE from " + (partnerName || "partner") + " — no buffering",
       fileName);
-  } else if (cloudFileSize > 0 && uploadedBytes < cloudFileSize) {
-    status("● Watching together — " +
-      "host sending " +
-      Math.floor(uploadedBytes / cloudFileSize * 100) + "%", fileName);
   } else {
     status("● Watching together — synced", fileName);
   }
@@ -677,8 +670,8 @@ function sendSync(reason, actor, opts) {
     startAtMs: opts.startAtMs != null ? opts.startAtMs : pendingStartAtMs,
     positionMs: opts.positionMs != null ? opts.positionMs
       : Math.round((video.currentTime || 0) * 1000),
-    fileName: fileName, sessionId: activeSession, offset: uploadedBytes,
-    value: streamRole.indexOf("live") === 0 ? "live" : "cloud",
+    fileName: fileName, sessionId: activeSession,
+    value: "live",
     durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0,
   });
 }
@@ -918,7 +911,6 @@ async function leaveRoom() {
   releaseScreenOn();
   stopStream(true);
   if (heartbeatTimer) clearInterval(heartbeatTimer);
-  if (readyTimer) clearInterval(readyTimer);
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
   if (hostInviteTimer) { clearInterval(hostInviteTimer); hostInviteTimer = null; }
   inviting = false; hostInviteId = null;
@@ -947,8 +939,8 @@ function wireRoomEvents(LK) {
     setTimeout(() => banner(null), 3000);
     sendHello(false);
     // Partner joined after I started alone: re-offer so we start together.
-    if (streamRole === "streamer" && cloudKey) {
-      sendFileOffer();
+    if (streamRole === "live-host" && playbackStarted) {
+      sendLiveOffer();
       sendSync("heartbeat", lastActor || myName);
     }
   });
@@ -1045,12 +1037,11 @@ function wireRoomEvents(LK) {
 function chipText() {
   if (endedState) return "⏹ ENDED";
   if (!playbackStarted) {
-    return streamRole === "streamer" ? "● Streaming to partner" : "● Live from host";
+    return streamRole === "live-host" ? "● LIVE · You are hosting" : "● Live from host";
   }
   const live = intentPlaying && !anyBuffering();
   if (streamRole === "live-host") return live ? "● LIVE · You are hosting" : "⏸ PAUSED · You are hosting";
   if (streamRole === "live-receiver") return live ? "● LIVE" : "⏸ PAUSED";
-  if (streamRole === "streamer") return live ? "● Streaming to partner" : "⏸ PAUSED · Streaming to partner";
   return live ? "● Live from host" : "⏸ PAUSED · Live from host";
 }
 function setNetSlow(v, notify) {
@@ -1167,61 +1158,13 @@ function onLocalBuffering(isBuffering) {
   localBuffering = isBuffering;
   if (isBuffering) {
     bufferingActor = myName;
-    if (isHostRole()) {
-      hostBufferingBroadcast(myName);
-    } else if (streamRole === "receiver") {
-      cancelScheduledPlay();
-      pauseSuppressed();
-      sendState("buffering", "buffering");
-      announceSync("buffering", myName, currentPositionMs());
-    }
+    if (isHostRole()) hostBufferingBroadcast(myName);
   } else if (isHostRole()) {
     hostReady(myName);
-  } else if (streamRole === "receiver") {
-    sendState("ready", "ready");
-    if (remoteBuffering) {
-      announceSync("buffering", remoteBufferingActor, currentPositionMs());
-    } else if (intentPlaying) {
-      showPill("Ready — resuming together…", false);
-      refreshChip();
-    } else {
-      announceSync("pause", lastActor, currentPositionMs());
-    }
   }
 }
 
 /* ---------- Perfect Sync: receiver apply ---------- */
-function scheduleCloudPlay(msg, transit) {
-  cancelScheduledPlay();
-  const now = Date.now();
-  const startAtMs = msg.startAtMs || 0;
-  const pos = msg.positionMs || 0;
-  if (startAtMs > now && startAtMs - now <= 2000) {
-    /* Wait for the shared start instant, parked on the exact frame.
-       (>2s out means clock skew between phones — play now instead.) */
-    pauseSuppressed();
-    if (Math.abs(video.currentTime * 1000 - pos) > 120) {
-      suppressEvents(260);
-      video.currentTime = pos / 1000;
-    }
-    scheduledPlayTimer = setTimeout(() => {
-      scheduledPlayTimer = null;
-      if (streamRole === "receiver" && intentPlaying && !anyBuffering() && !endedState) {
-        playSuppressed();
-      }
-    }, startAtMs - now);
-  } else {
-    const elapsed = startAtMs && startAtMs <= now
-      ? Math.max(0, now - startAtMs) : transit;
-    const expected = pos + elapsed;
-    if (Math.abs(video.currentTime * 1000 - expected) > 120) {
-      suppressEvents(260);
-      video.currentTime = expected / 1000;
-    }
-    video.playbackRate = 1;
-    playSuppressed();
-  }
-}
 function applySync(msg) {
   if (!isReceiverRole() || msg.sessionId !== activeSession) return;
   const seq = msg.seq || 0;
@@ -1238,10 +1181,6 @@ function applySync(msg) {
     ? Math.min(1000, Math.max(0, now - msg.sentAtMs)) : 0;
   const pos = msg.positionMs || 0;
   if (msg.durationMs) liveDurationMs = msg.durationMs;
-  if (streamRole === "receiver") {
-    uploadedBytes = msg.offset || uploadedBytes;
-    if (cloudFileSize > 0) progress(uploadedBytes / cloudFileSize);
-  }
   /* Optimistic UI guard: a heartbeat generated before the host applied
      my tap must not flip my pill/chip back. The ack (same actor+reason)
      clears the guard; otherwise it expires. */
@@ -1259,37 +1198,19 @@ function applySync(msg) {
     remoteBuffering = false; remoteBufferingActor = "";
     setIntent(false);
     endedState = false;
-    if (streamRole === "live-receiver") {
-      livePositionMs = pos; livePositionAtMs = now;
-    } else {
-      /* Pause-at-position: land on the host frame, then pause. */
-      if (Math.abs(video.currentTime * 1000 - pos) > 250) {
-        suppressEvents(260);
-        video.currentTime = pos / 1000;
-      }
-      video.playbackRate = 1;
-      pauseSuppressed();
-    }
+    livePositionMs = pos; livePositionAtMs = now;
     announceSync("pause", actor, pos);
   } else if (reason === "resume" || reason === "start" || reason === "ready") {
     remoteBuffering = false; remoteBufferingActor = "";
     endedState = false;
     setIntent(intent);
     if (intent) {
-      if (streamRole === "live-receiver") {
-        livePositionMs = pos;
-        livePositionAtMs = msg.startAtMs && msg.startAtMs - now <= 2000
-          ? msg.startAtMs : now;
-      } else if (!anyBuffering()) {
-        scheduleCloudPlay(msg, transit);
-      } else {
-        pauseSuppressed();
-      }
+      livePositionMs = pos;
+      livePositionAtMs = msg.startAtMs && msg.startAtMs - now <= 2000
+        ? msg.startAtMs : now;
     } else {
       cancelScheduledPlay();
-      if (streamRole === "live-receiver") {
-        livePositionMs = pos; livePositionAtMs = now;
-      } else pauseSuppressed();
+      livePositionMs = pos; livePositionAtMs = now;
     }
     announceSync(reason, actor, pos);
   } else if (reason === "seek") {
@@ -1297,16 +1218,8 @@ function applySync(msg) {
     remoteBuffering = false; remoteBufferingActor = "";
     setIntent(intent);
     if (!liveDurationMs || pos < liveDurationMs) endedState = false;
-    if (streamRole === "live-receiver") {
-      livePositionMs = intent ? pos + transit : pos;
-      livePositionAtMs = now;
-    } else {
-      suppressEvents(260);
-      video.currentTime = (intent ? pos + transit : pos) / 1000;
-      video.playbackRate = 1;
-      if (intent && !anyBuffering()) playSuppressed();
-      else pauseSuppressed();
-    }
+    livePositionMs = intent ? pos + transit : pos;
+    livePositionAtMs = now;
     announceSync("seek", actor, pos);
   } else if (reason === "buffering") {
     cancelScheduledPlay();
@@ -1316,28 +1229,14 @@ function applySync(msg) {
       remoteBufferingActor = actor;
     }
     bufferingActor = localBuffering ? myName : actor;
-    if (streamRole === "live-receiver") {
-      livePositionMs = pos; livePositionAtMs = now;
-    } else {
-      video.playbackRate = 1;
-      pauseSuppressed();
-    }
+    livePositionMs = pos; livePositionAtMs = now;
     announceSync("buffering", actor, pos);
   } else if (reason === "ended") {
     cancelScheduledPlay();
     remoteBuffering = false; remoteBufferingActor = "";
     setIntent(false);
     endedState = true;
-    if (streamRole === "live-receiver") {
-      livePositionMs = pos; livePositionAtMs = now;
-    } else {
-      if (Math.abs(video.currentTime * 1000 - pos) > 250) {
-        suppressEvents(260);
-        video.currentTime = pos / 1000;
-      }
-      video.playbackRate = 1;
-      pauseSuppressed();
-    }
+    livePositionMs = pos; livePositionAtMs = now;
     announceSync("ended", actor, pos);
   } else if (reason === "net-slow") {
     setNetSlow(true, false);
@@ -1348,39 +1247,8 @@ function applySync(msg) {
   } else { /* heartbeat */
     setIntent(intent);
     if (intent) endedState = false;
-    if (streamRole === "live-receiver") {
-      livePositionMs = intent && !anyBuffering() ? pos + transit : pos;
-      livePositionAtMs = now;
-    } else if (playbackStarted && !anyBuffering() && !endedState) {
-      if (intent) {
-        if (scheduledPlayTimer) {
-          /* aligned start already armed */
-        } else if (msg.startAtMs && msg.startAtMs > now && video.paused) {
-          scheduleCloudPlay(msg, transit);
-        } else {
-          /* Tight drift control: nudge rate past 200ms, seek past 800ms. */
-          const expected = pos + transit;
-          const diff = video.currentTime * 1000 - expected;
-          if (Math.abs(diff) > 800) {
-            suppressEvents(260);
-            video.currentTime = expected / 1000;
-            video.playbackRate = 1;
-          } else if (Math.abs(diff) > 200) {
-            video.playbackRate = diff < 0 ? 1.05 : 0.95;
-          } else {
-            video.playbackRate = 1;
-          }
-          if (video.paused && !scheduledPlayTimer) playSuppressed();
-        }
-      } else {
-        if (Math.abs(video.currentTime * 1000 - pos) > 250) {
-          suppressEvents(260);
-          video.currentTime = pos / 1000;
-        }
-        video.playbackRate = 1;
-        if (!video.paused) pauseSuppressed();
-      }
-    }
+    livePositionMs = intent && !anyBuffering() ? pos + transit : pos;
+    livePositionAtMs = now;
     announceSync("heartbeat", actor, pos);
   }
   updateLiveControls();
@@ -1413,17 +1281,6 @@ function onMessage(msg, participant) {
     case "sync":
       applySync(msg);
       break;
-    case "file-offer":
-      if (msg.sessionId !== activeSession) startReceiving(msg);
-      else {
-        if (msg.seq && msg.seq > lastAppliedSeq) lastAppliedSeq = msg.seq;
-        if (streamRole === "receiver" && readySent && video.readyState >= 3) {
-          send({ kind: "file-ready", sessionId: activeSession, reason: "ready",
-            actor: myName, sentAtMs: Date.now(),
-            positionMs: currentPositionMs() });
-        }
-      }
-      break;
     case "live-offer":
       if (msg.sessionId !== activeSession || streamRole !== "live-receiver") {
         startLiveReceiving(msg);
@@ -1445,23 +1302,11 @@ function onMessage(msg, participant) {
         banner("Partner stopped the live video");
       }
       break;
-    case "file-ready":
-      if (msg.sessionId === activeSession && isHostRole()) {
-        partnerReady = true;
-        maybeStartBufferHost();
-      }
-      break;
     case "file-stop":
       if (msg.sessionId === activeSession) {
         stopStream(false);
         status("Video stopped", "");
         banner("Partner stopped the video");
-      }
-      break;
-    case "file-error":
-      if (msg.sessionId === activeSession) {
-        banner("Stream error: " + (msg.text || ""));
-        status("Stream error: " + (msg.text || ""));
       }
       break;
     case "state": {
@@ -1480,23 +1325,12 @@ function onMessage(msg, participant) {
           remoteBufferingActor = actor;
           bufferingActor = localBuffering ? myName : actor;
           hostBufferingBroadcast(actor);
-        } else if (streamRole === "receiver") {
-          remoteBuffering = true;
-          remoteBufferingActor = actor;
-          cancelScheduledPlay();
-          pauseSuppressed();
-          announceSync("buffering", actor, pos);
         }
       } else if (msg.action === "ready") {
         if (isHostRole()) {
           remoteBuffering = false;
           remoteBufferingActor = "";
           hostReady(actor);
-        } else if (streamRole === "receiver") {
-          remoteBuffering = false;
-          remoteBufferingActor = "";
-          if (intentPlaying && !localBuffering) playSuppressed();
-          announceSync("ready", actor, pos);
         }
       } else if (msg.action === "ended") {
         if (!endedState) {
@@ -1521,7 +1355,7 @@ $("pickBtn").onclick = () => $("fileInput").click();
 $("fileInput").addEventListener("change", () => {
   const f = $("fileInput").files[0];
   $("fileInput").value = "";
-  if (f) startBufferHosting(f);
+  if (f) startLiveHosting(f);
 });
 $("stopBtn").onclick = () => {
   stopStream(true);
@@ -1556,12 +1390,8 @@ function startLiveReceiving(msg) {
   updateLiveControls();
 }
 function stopStream(sendStop) {
-  if (uploadAbort) { uploadAbort.abort(); uploadAbort = null; }
-  if (streamRole === "streamer" && cloudKey) {
-    fetch(BASE + "/upload/" + cloudKey, { method: "DELETE" }).catch(() => {});
-  }
   if (sendStop && activeSession) {
-    send({ kind: streamRole.indexOf("live") === 0 ? "live-stop" : "file-stop",
+    send({ kind: "live-stop",
       sessionId: activeSession, reason: "stop", actor: myName,
       intentPlaying: false, playing: false, sentAtMs: Date.now(),
       positionMs: currentPositionMs() });
@@ -1584,12 +1414,10 @@ function stopStream(sendStop) {
   shareVideo.classList.remove("liveFill");
   if (streamRole === "live-receiver") shareVideo.classList.add("hidden");
   if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
-  if (readyTimer) { clearInterval(readyTimer); readyTimer = null; }
   cancelPendingResume();
   cancelScheduledPlay();
-  streamRole = "none"; activeSession = 0; cloudKey = ""; cloudFileSize = 0;
-  uploadedBytes = 0; fileName = ""; initialReady = false;
-  playbackStarted = false; partnerReady = false; readySent = false;
+  streamRole = "none"; activeSession = 0;
+  fileName = ""; playbackStarted = false;
   hostSeq = 0; lastAppliedSeq = 0;
   hostIntentPlaying = false; intentPlaying = false; livePlaying = false;
   localBuffering = false; remoteBuffering = false;
@@ -1607,224 +1435,83 @@ function stopStream(sendStop) {
   updateLiveControls();
 }
 
-/* ---------- Watch File: buffer-ahead hosting (v2.2.0) ----------
-   Original file uploaded in 1 MiB parts (4 parallel) ahead of
-   playback; partner buffers ~30s, sends file-ready, host starts
-   both together. No captureStream, no transcode. */
-function bufferedEndSec() {
-  try {
-    const b = video.buffered;
-    for (let i = 0; i < b.length; i++) {
-      if (video.currentTime >= b.start(i) - 0.5 &&
-          video.currentTime <= b.end(i)) return b.end(i);
-    }
-    return b.length ? b.end(b.length - 1) : 0;
-  } catch (e) { return 0; }
-}
-function bufferedAheadSec() {
-  return Math.max(0, bufferedEndSec() - (video.currentTime || 0));
-}
-function sendFileOffer() {
-  if (!cloudKey) return;
-  send({ kind: "file-offer", sessionId: activeSession, fileName: fileName,
-    fileSize: cloudFileSize, offset: uploadedBytes, streamKey: cloudKey,
-    mime: "video/mp4", reason: "start", actor: myName,
-    sentAtMs: Date.now(),
-    durationMs: isFinite(video.duration) ? Math.round(video.duration * 1000) : 0 });
-}
-function maybeStartBufferHost() {
-  if (streamRole !== "streamer" || playbackStarted) return;
-  if (initialReady && partnerReady) {
-    playbackStarted = true;
-    banner("Buffer ready — starting together");
-    setTimeout(() => banner(null), 3000);
-    hostResume(myName, "start");
-  } else {
-    status(initialReady
-      ? "Buffer sent — waiting for partner to buffer"
-      : "Buffering ahead… sending to partner", fileName);
-  }
-}
-async function startBufferHosting(file) {
+/* ---------- Watch File: proven Live hosting (v1.5) ----------
+   Play the file locally and publish video.captureStream() as a
+   live WebRTC track: quality adapts instead of buffering.
+   Safari/MKV may not decode — banner says so, no fallback. */
+async function startLiveHosting(file) {
   if (!room) return;
   stopStream(true);
   const session = Date.now();
   activeSession = session;
-  streamRole = "streamer";
+  streamRole = "live-host";
   fileName = file.name;
-  cloudFileSize = file.size;
-  uploadedBytes = 0; initialReady = false; partnerReady = false;
   playbackStarted = false;
   setIntent(true);
   lastActor = myName;
   banner(null);
-  status("Buffering ahead… sending to partner", fileName);
+  status("Starting live stream…", fileName);
   liveObjectUrl = URL.createObjectURL(file);
   suppressEvents(600);
   video.src = liveObjectUrl;
   video.volume = voiceOn ? 0.25 : 1;
-  video.load(); video.pause();
+  video.load();
   $("placeholder").classList.add("hidden");
   shareVideo.classList.add("hidden");
   video.classList.remove("hidden");
-  startHeartbeat();
-  const abort = new AbortController();
-  uploadAbort = abort;
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise((resolve) => {
       const timer = setTimeout(() => resolve(), 8000);
       video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
       video.onerror = () => { clearTimeout(timer); resolve(); };
     });
     video.onloadedmetadata = null; video.onerror = null;
-    const dur = isFinite(video.duration) ? video.duration : 0;
-    const PART = 1024 * 1024;
-    let initialBytes = dur > 0 ? file.size * 30 / dur : 12 * PART;
-    initialBytes = Math.min(file.size,
-      Math.max(6 * PART, Math.min(24 * PART, initialBytes)));
-    const startRes = await fetch(BASE + "/upload/start", {
-      method: "POST", signal: abort.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room: roomCode, session: session,
-        fileName: file.name, fileSize: file.size,
-        mime: file.type || "video/mp4", partSize: PART }),
-    });
-    if (!startRes.ok) throw new Error("upload start failed (" + startRes.status + ")");
-    const startData = await startRes.json();
     if (activeSession !== session) return;
-    cloudKey = startData.key;
-    sendFileOffer(); sendHello(false);
-    const partCount = Math.ceil(file.size / PART);
-    const initialParts = Math.min(partCount, Math.ceil(initialBytes / PART));
-    const order = [];
-    for (let i = 0; i < initialParts; i++) order.push(i);
-    if (partCount > initialParts) order.push(partCount - 1);
-    for (let i = initialParts; i < partCount - 1; i++) order.push(i);
-    const done = new Set();
-    let next = 0;
-    async function worker() {
-      while (next < order.length) {
-        const part = order[next++];
-        const chunk = file.slice(part * PART, Math.min(file.size, (part + 1) * PART));
-        let ok = false, lastErr = null;
-        for (let attempt = 0; attempt < 4 && !ok; attempt++) {
-          try {
-            const r = await fetch(BASE + "/upload/part?key=" +
-              encodeURIComponent(cloudKey) + "&part=" + part, {
-              method: "PUT", signal: abort.signal, body: chunk,
-              headers: { "Content-Type": "application/octet-stream" },
-            });
-            if (!r.ok) throw new Error("part " + part + " failed (" + r.status + ")");
-            ok = true;
-          } catch (e) {
-            lastErr = e;
-            if (abort.signal.aborted) throw e;
-            await new Promise((res) => setTimeout(res, 1000 * (attempt + 1)));
-          }
-        }
-        if (!ok) throw lastErr || new Error("upload part failed");
-        if (activeSession !== session) return;
-        done.add(part);
-        uploadedBytes += chunk.size;
-        progress(uploadedBytes / file.size);
-        if (!initialReady) {
-          let contiguous = 0;
-          while (done.has(contiguous)) contiguous++;
-          if (contiguous >= initialParts &&
-              (partCount <= initialParts || done.has(partCount - 1))) {
-            initialReady = true;
-          }
-        }
-        if (!playbackStarted) {
-          status("Buffering ahead… sent " +
-            Math.floor(uploadedBytes / file.size * 100) + "% to partner", fileName);
-          maybeStartBufferHost();
-        }
+    if (!video.captureStream) {
+      throw new Error("this browser cannot stream a local file live — use Chrome/Edge or the RimRin app");
+    }
+    await video.play();
+    if (activeSession !== session) return;
+    const stream = video.captureStream();
+    const LK = window.LivekitClient;
+    const srcH = video.videoHeight || 720;
+    for (const track of stream.getTracks()) {
+      if (track.kind === "video") {
+        try { track.contentHint = "motion"; } catch (e) {}
+        const pub = await room.localParticipant.publishTrack(track, {
+          source: LK.Track.Source.ScreenShare,
+          videoEncoding: {
+            maxBitrate: srcH > 720 ? 3500000 : srcH > 480 ? 2000000 : 1000000,
+            maxFramerate: 30,
+          },
+          simulcast: true,
+        });
+        liveTracks.push(pub.track);
+      } else {
+        const pub = await room.localParticipant.publishTrack(track, {
+          source: LK.Track.Source.ScreenShareAudio,
+        });
+        liveTracks.push(pub.track);
       }
     }
-    await Promise.all([worker(), worker(), worker(), worker()]);
     if (activeSession !== session) return;
-    await fetch(BASE + "/upload/complete", {
-      method: "POST", signal: abort.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: cloudKey }),
-    }).catch(() => {});
-    uploadedBytes = file.size;
-    progress(1);
-    if (!playbackStarted) { initialReady = true; maybeStartBufferHost(); }
+    sharing = true;
+    playbackStarted = true;
+    sendLiveOffer();
+    sendHello(false);
     startHeartbeat();
+    status("● LIVE — streaming to partner, quality adapts to net", fileName);
+    banner("● LIVE — streaming to partner");
+    setTimeout(() => banner(null), 3000);
+    refreshChip();
+    updateLiveControls();
   } catch (e) {
-    if (abort.signal.aborted || activeSession !== session) return;
-    send({ kind: "file-error", sessionId: session, text: String(e.message || e) });
+    if (activeSession !== session) return;
     stopStream(true);
-    banner("Sending failed: " + (e.message || e), file);
-    status("Buffer failed — tap Retry", file.name);
+    banner("Live failed: " + (e.message || e), file);
+    status("Live failed — tap Retry", file.name);
     $("placeholder").classList.remove("hidden");
   }
-}
-
-function loadCloudPlayer(key) {
-  suppressEvents(300);
-  video.src = BASE + "/stream/" + key;
-  video.load();
-  video.pause();
-  $("placeholder").classList.add("hidden");
-  shareVideo.classList.add("hidden");
-  video.classList.remove("hidden");
-  refreshChip();
-  updateLiveControls();
-}
-
-/* ---------- Watch File: receive (legacy cloud from old peer) ---------- */
-function startReceiving(msg) {
-  if (roomEntry === "chat") setRoomEntry("watch");
-  stopStream(false);
-  activeSession = msg.sessionId;
-  streamRole = "receiver";
-  cloudKey = msg.streamKey;
-  cloudFileSize = msg.fileSize;
-  uploadedBytes = msg.offset || 0;
-  fileName = msg.fileName || "";
-  lastAppliedSeq = msg.seq || 0;
-  lastActor = msg.actor || msg.fromName || partnerName || "Partner";
-  liveDurationMs = msg.durationMs || 0;
-  setIntent(false);
-  initialReady = true;
-  status("Buffering…", fileName);
-  if (cloudFileSize > 0) progress(uploadedBytes / cloudFileSize);
-  banner((msg.fromName || "Partner") + " started a video — buffering together…");
-  loadCloudPlayer(cloudKey);
-  startReadyPoller();
-}
-
-/* Ready/start coordination: 400ms poller tracks local buffering
-   separately from remote buffering; resume happens only when both
-   sides are ready and prior intent was playing (hostReady/applySync). */
-function startReadyPoller() {
-  if (readyTimer) clearInterval(readyTimer);
-  readyTimer = setInterval(() => {
-    if (streamRole === "none") return;
-    if (streamRole === "receiver") {
-      const buffering = playbackStarted && intentPlaying && !endedState &&
-        video.readyState < 3;
-      onLocalBuffering(buffering);
-    }
-    const bufferedAhead = bufferedAheadSec();
-    if (streamRole === "receiver" && !readySent && video.readyState >= 3 &&
-        (bufferedAhead >= 30 ||
-         (isFinite(video.duration) && video.duration > 0 &&
-          bufferedEndSec() >= video.duration - 1) ||
-         (cloudFileSize > 0 && uploadedBytes >= cloudFileSize))) {
-      readySent = true;
-      playbackStarted = true;
-      banner(null);
-      send({ kind: "file-ready", sessionId: activeSession, reason: "ready",
-        actor: myName, sentAtMs: Date.now(),
-        positionMs: currentPositionMs() });
-      syncStatusRow();
-      refreshChip();
-    }
-  }, 400);
 }
 
 /* Local controls: the live host is authority and
@@ -1834,26 +1521,12 @@ video.addEventListener("play", () => {
   if (suppressPlayerEvents || streamRole === "none") return;
   if (isHostRole()) {
     hostResume(myName, "resume");
-  } else if (streamRole === "receiver") {
-    setIntent(true);
-    endedState = false;
-    pendingOptimistic = { reason: "resume", intent: true,
-      expires: Date.now() + 2500 };
-    announceSync("resume", myName, currentPositionMs());
-    sendRequest("play-request", "resume");
   }
 });
 video.addEventListener("pause", () => {
   if (suppressPlayerEvents || streamRole === "none" || video.ended) return;
   if (isHostRole()) {
     hostPause(myName);
-  } else if (streamRole === "receiver") {
-    /* Native pause already stopped the local frame; tell the host. */
-    setIntent(false);
-    pendingOptimistic = { reason: "pause", intent: false,
-      expires: Date.now() + 2500 };
-    announceSync("pause", myName, currentPositionMs());
-    sendRequest("pause-request", "pause");
   }
 });
 video.addEventListener("seeked", () => {
@@ -1861,16 +1534,10 @@ video.addEventListener("seeked", () => {
   const posMs = Math.round(video.currentTime * 1000);
   if (isHostRole()) {
     hostSeek(myName, posMs);
-  } else if (streamRole === "receiver") {
-    pendingOptimistic = { reason: "seek", intent: intentPlaying,
-      expires: Date.now() + 2500 };
-    announceSync("seek", myName, posMs);
-    sendRequest("seek-request", "seek", posMs);
   }
 });
 video.addEventListener("waiting", () => {
-  if ((streamRole === "streamer" || streamRole === "receiver" ||
-       streamRole === "live-host") &&
+  if (streamRole === "live-host" &&
       playbackStarted && intentPlaying && !endedState) {
     onLocalBuffering(true);
   }
@@ -1887,16 +1554,10 @@ video.addEventListener("ended", () => {
     endedState = true;
     sendSync("ended", myName, { startAtMs: 0 });
     announceSync("ended", myName, currentPositionMs());
-  } else if (streamRole === "receiver" && !endedState) {
-    cancelScheduledPlay();
-    setIntent(false);
-    endedState = true;
-    announceSync("ended", myName, currentPositionMs());
-    sendState("ended", "ended");
   }
 });
 video.addEventListener("error", () => {
-  if ((streamRole === "streamer" || streamRole === "receiver") && video.src &&
+  if (streamRole === "live-host" && video.src &&
       intentPlaying && !endedState) {
     status("Buffering…");
   }
