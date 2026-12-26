@@ -39,7 +39,7 @@ header{display:flex;align-items:center;justify-content:space-between;padding:22p
 .meta a:hover,footer a:hover{color:#fff}
 section{padding:44px 0}
 .shots{padding-top:14px}
-.rail{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 6px 22px;margin:0 -22px;padding-left:22px;padding-right:22px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.rail-wrap{position:relative}.rail{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;cursor:grab;scroll-behavior:smooth}.rail.dragging{cursor:grabbing;scroll-snap-type:none;scroll-behavior:auto}.rail img{user-select:none;-webkit-user-drag:none;pointer-events:none}.nav{position:absolute;top:42%;transform:translateY(-50%);z-index:5;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(20,8,40,.82);color:#fff;font-size:26px;cursor:pointer;backdrop-filter:blur(8px)}.nav:hover{background:linear-gradient(135deg,var(--violet),var(--pink))}.nav.prev{left:-8px}.nav.next{right:-8px}@media(max-width:640px){.nav{width:40px;height:40px;font-size:22px}.nav.prev{left:2px}.nav.next{right:2px}}padding:14px 6px 22px;margin:0 -22px;padding-left:22px;padding-right:22px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .rail::-webkit-scrollbar{display:none}
 .slide{flex:0 0 auto;scroll-snap-align:center;text-align:center}
 .phone{width:min(280px,74vw);aspect-ratio:9/16;border-radius:38px;padding:9px;background:linear-gradient(160deg,#3b2a63,#120826 55%,#3a1030);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 55px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.6),0 14px 38px rgba(147,51,234,.28);position:relative}
@@ -88,19 +88,19 @@ footer img{width:190px;max-width:62vw;height:auto}
     <p class="tagline">Your place, together.</p>
     <p class="intro">USLAND is a private couple app made for two — your chat, your drawings, your games and your little moments, all in one quiet place that belongs to just you both.</p>
     <a class="btn" href="https://s-c-rimon.github.io/usland/usland.apk" download>⬇&nbsp; Download App</a>
-    <p class="meta"><b>v2.3.0</b> · Android · ~6.9 MB · Free · <a href="privacy.html">Privacy &amp; Policy</a></p>
+    <p class="meta"><b>v2.3.0</b> · Android · ~6.9 MB · Free</p>
   </div>
   <section class="shots" aria-labelledby="screenshots">
     <h2 id="screenshots">See it <em>inside</em></h2>
     <p class="sub">A little look at your place together — swipe through.</p>
-    <div class="rail" role="list" aria-label="USLAND app screenshots">
+    <div class="rail-wrap"><button class="nav prev" type="button" aria-label="Previous screenshot">‹</button><div class="rail" id="rail" role="list" aria-label="USLAND app screenshots">
       <figure class="slide" role="listitem"><div class="phone"><img src="slide-1.webp" width="1080" height="1920" loading="lazy" decoding="async" alt="USLAND couple dashboard with days together and Daily Miss You"></div><figcaption>Dashboard<span>Your days, your Miss You, everything in one place</span></figcaption></figure>
       <figure class="slide" role="listitem"><div class="phone"><img src="slide-2.webp" width="1080" height="1920" loading="lazy" decoding="async" alt="USLAND end-to-end encrypted chat"></div><figcaption>Chat<span>End-to-end encrypted, just the two of you</span></figcaption></figure>
       <figure class="slide" role="listitem"><div class="phone"><img src="slide-3.webp" width="1080" height="1920" loading="lazy" decoding="async" alt="USLAND games — Draw and Guess, Truth and Dare, This or That, Word Game"></div><figcaption>Games<span>Play, laugh, fall more</span></figcaption></figure>
       <figure class="slide" role="listitem"><div class="phone"><img src="slide-4.webp" width="1080" height="1920" loading="lazy" decoding="async" alt="USLAND profile with season theme, chat lock and privacy"></div><figcaption>Profile<span>Season theme, chat lock and privacy</span></figcaption></figure>
       <figure class="slide" role="listitem"><a href="https://s-c-rimon.github.io/usland/usland.apk" download aria-label="Download USLAND app"><div class="phone"><img src="slide-5.webp" width="1080" height="1920" loading="lazy" decoding="async" alt="Download USLAND — Your place, together"></div><figcaption>Download<span>Tap to get the app — Android, free</span></figcaption></a></figure>
-    </div>
-    <p class="hint">← swipe →</p>
+    </div><button class="nav next" type="button" aria-label="Next screenshot">›</button></div>
+    <p class="hint">← drag / swipe →</p>
   </section>
   <section aria-labelledby="features">
     <h2 id="features">Made for <em>the two of you</em></h2>
@@ -142,5 +142,19 @@ footer img{width:190px;max-width:62vw;height:auto}
   <img src="builtby.png" alt="S.C. RIMON">
 </footer>
 </div>
+<script>
+(function(){var r=document.getElementById('rail');if(!r)return;
+function step(){var s=r.querySelector('.slide');return s?s.offsetWidth+22:320}
+document.querySelector('.nav.prev').onclick=function(){r.scrollBy({left:-step(),behavior:'smooth'})};
+document.querySelector('.nav.next').onclick=function(){r.scrollBy({left:step(),behavior:'smooth'})};
+r.addEventListener('wheel',function(e){if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();r.scrollLeft+=e.deltaY}},{passive:false});
+var down=false,startX=0,startL=0,moved=false;
+r.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;down=true;moved=false;startX=e.clientX;startL=r.scrollLeft;r.classList.add('dragging');r.setPointerCapture(e.pointerId)});
+r.addEventListener('pointermove',function(e){if(!down)return;var dx=e.clientX-startX;if(Math.abs(dx)>4)moved=true;r.scrollLeft=startL-dx});
+function end(){down=false;r.classList.remove('dragging')}
+r.addEventListener('pointerup',end);r.addEventListener('pointercancel',end);
+r.addEventListener('click',function(e){if(moved){e.preventDefault();e.stopPropagation();moved=false}},true);
+})();
+</script>
 </body>
 </html>
